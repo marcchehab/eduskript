@@ -57,7 +57,7 @@ describe('listOpenExamsForStudent', () => {
     expect(out).toHaveLength(1)
     const where = mocks.findMany.mock.calls[0][0].where
     expect(where.state).toBeUndefined()
-    expect(where.page).toEqual({ isPublished: true, skript: { isPublished: true } })
+    expect(where.page).toEqual({ pageType: 'exam', isPublished: true, skript: { isPublished: true } })
     expect(where.OR).toEqual([
       { studentId: 's1' },
       { studentId: null, class: { memberships: { some: { studentId: 's1' } } } },

@@ -159,8 +159,8 @@ export function pickOpenExams(rows: AssignmentRow[], submitted: Set<string>): Op
 /**
  * Assessments currently in lobby/open for a student (per site) that they have
  * not handed in. One query for the student's override rows + their classes'
- * class-level rows; only published pages in published skripts (the /exam route
- * 404s otherwise). Does not check that the skript is still placed on the site —
+ * class-level rows; only published assessment pages (pageType 'exam') in
+ * published skripts (the /exam route 404s or redirects otherwise). Does not check that the skript is still placed on the site —
  * an unplaced one still lists but its link 404s.
  */
 export async function listOpenExamsForStudent(
@@ -171,7 +171,8 @@ export async function listOpenExamsForStudent(
   // class row, so every applicable row is needed for the precedence.
   const rows = await prisma.examState.findMany({
     where: {
-      page: { isPublished: true, skript: { isPublished: true } },
+      // pageType: a page switched back to a normal page keeps its ExamState rows.
+      page: { pageType: 'exam', isPublished: true, skript: { isPublished: true } },
       OR: [
         { studentId },
         { studentId: null, class: { memberships: { some: { studentId } } } },
