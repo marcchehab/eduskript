@@ -9,7 +9,7 @@
  *   plugin.onDataChanged((data) => { ... })
  *   await plugin.getData()
  *   await plugin.setData(data)
- *   await plugin.publish({ score: 120 })   // needs share="…" on the <plugin> tag
+ *   await plugin.publish({ score: 120 })   // share="…" stores it in a list; points="N" keeps it for grading (capped to N)
  *   await plugin.publish({ score: 120 }, payload)   // payload: small JSON for the class, optional
  *   await plugin.getResults({ value: 'score', limit: 10, payload: true })
  *   await plugin.setShared(value)          // site owner only: one state for the whole class

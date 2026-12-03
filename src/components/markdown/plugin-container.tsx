@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTheme } from 'next-themes'
 import { useSession } from 'next-auth/react'
 import { useUserData } from '@/lib/userdata/hooks'
+import { useSyncedUserData } from '@/lib/userdata'
+import { PluginScore, PLUGIN_SCORE_PREFIX, capPluginScore, type PluginScoreData } from '@/components/exam/plugin-score'
 import { useCurrentSite } from '@/contexts/current-site-context'
 import { buildPluginSrcdoc, pinchRatioToWheelDeltaY } from '@/lib/plugin-sdk'
 import { ShareListOptions } from './share-list-options'
@@ -26,6 +28,9 @@ interface PluginContainerProps {
   keep?: string
   /** Editor only: shows the list gizmo for plugins that call publish(). */
   onShareChange?: (share: string | null) => void
+  /** Max points: makes the embedding gradable; `publish({ score })` is kept
+   *  for grading (plugin-score.tsx). Also passed on to the plugin as config. */
+  points?: string | number
   /** All other attributes become plugin config */
   [key: string]: unknown
 }
@@ -95,6 +100,18 @@ export function PluginContainer({
   const { data: userData, updateData } = useUserData<Record<string, unknown>>(
     pageId || '',
     componentId,
+    null,
+  )
+
+  // Gradable embedding (`points="N"`): the score reported via publish({ score })
+  // is synced to the server for grading — see plugin-score.tsx. `points` stays
+  // in configProps, so the plugin also receives it as config.
+  const pointsNum = configProps.points != null && configProps.points !== '' ? Number(configProps.points) : NaN
+  const maxPoints = Number.isFinite(pointsNum) && pointsNum >= 0 ? pointsNum : null
+  const scoreComponentId = `${PLUGIN_SCORE_PREFIX}${id || src}`
+  const { data: scoreData, updateData: saveScore } = useSyncedUserData<PluginScoreData>(
+    pageId && maxPoints != null ? pageId : '',
+    scoreComponentId,
     null,
   )
 
@@ -261,6 +278,11 @@ export function PluginContainer({
           const respond = (data: unknown) => sendToPlugin({ type: 'host:data', requestId: msg.requestId, data })
           const earned = (msg.values as { score?: unknown } | undefined)?.score
           if (typeof earned === 'number' && Number.isFinite(earned)) reportScore({ componentId, earned })
+          // Keep the score for grading: best by default, the latest with keep="last".
+          const capped = maxPoints != null && pageId ? capPluginScore(earned, maxPoints) : null
+          if (capped != null && (keep === 'last' || scoreData == null || capped > scoreData.score)) {
+            saveScore({ score: capped, at: Date.now() }, { immediate: true })
+          }
           if (!share || !pageId || !siteId) {
             respond({ stored: false })
             break
@@ -381,7 +403,7 @@ export function PluginContainer({
       window.removeEventListener('message', handleMessage)
       document.removeEventListener('fullscreenchange', handleFullscreenChange)
     }
-  }, [config, userData, resolvedTheme, sendToPlugin, src, pageId, updateData, share, keep, siteId, componentId])
+  }, [config, userData, resolvedTheme, sendToPlugin, src, pageId, updateData, share, keep, siteId, componentId, maxPoints, scoreData, saveScore])
 
   // Someone published into this embedding's list or the owner changed the
   // shared state: tell the plugin, it decides whether to call getResults.
@@ -531,6 +553,7 @@ export function PluginContainer({
       {onShareChange && pluginHtml?.includes('.publish(') && (
         <ShareListOptions value={share} allowOff onChange={onShareChange} />
       )}
+      {maxPoints != null && <PluginScore componentId={scoreComponentId} maxPoints={maxPoints} />}
     </div>
   )
 }

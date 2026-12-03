@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Send, Loader2, Play, Wand2 } from 'lucide-react'
+import { Send, Loader2, Play, Wand2, ListOrdered } from 'lucide-react'
 import { useTeacherClass } from '@/contexts/teacher-class-context'
 import { useLayout } from '@/contexts/layout-context'
 import { ExamReviewProvider, useExamReview } from '@/contexts/exam-review-context'
@@ -21,10 +21,11 @@ import { useAlertDialog } from '@/hooks/use-alert-dialog'
 import { AlertDialogModal } from '@/components/ui/alert-dialog-modal'
 import { AiScoringModal } from '@/components/dashboard/ai-scoring-modal'
 import { currentSiteId } from '@/lib/site-scope-client'
+import { sectionTotals, type GradableKind } from '@/lib/scoring/components'
 
 interface AiQuestion {
   componentId: string
-  kind: 'quiz' | 'python'
+  kind: GradableKind
   questionType: string | null
   label: string | null
   maxPoints: number | null
@@ -110,7 +111,7 @@ function GradingBar({
   studentName: string | null
 }) {
   const dialog = useAlertDialog()
-  const { runningChecks, rerunChecks, refreshGrades, totalEarned, totalMax, grade, loadedStudentId, returnedToStudent, examHasReturned } = useExamReview()
+  const { runningChecks, rerunChecks, refreshGrades, totalEarned, totalMax, grade, loadedStudentId, returnedToStudent, examHasReturned, byComponent } = useExamReview()
   // Only trust the totals when they were loaded for the currently-selected student
   // (during a switch the previous student's totals linger until the refetch lands).
   const totalsForCurrent = loadedStudentId === studentId
@@ -118,6 +119,9 @@ function GradingBar({
   const [busy, setBusy] = useState(false)
   const [runAll, setRunAll] = useState<{ done: number; total: number } | null>(null)
   const [aiOpen, setAiOpen] = useState(false)
+  // Per-h2 sums ("Aufgabe 3: 5/6"), display only — the total above is the score.
+  const [sectionsOpen, setSectionsOpen] = useState(false)
+  const sections = totalsForCurrent ? sectionTotals(Object.values(byComponent)) : []
   const [aiData, setAiData] = useState<{ questions: AiQuestion[]; studentIds: string[]; studentLabels: Record<string, string> } | null>(null)
 
   // Load the class roster + question list, then open the AI scoring modal. The
@@ -212,6 +216,29 @@ function GradingBar({
         )}
         {studentId && !totalsForCurrent && (
           <span className="rounded-md bg-muted/60 px-2.5 py-0.5 text-sm text-muted-foreground">…</span>
+        )}
+        {studentId && sections.length > 0 && (
+          <div className="relative">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setSectionsOpen((o) => !o)}
+              aria-expanded={sectionsOpen}
+              title="Points per section (h2 heading)"
+            >
+              <ListOrdered className="w-4 h-4" />
+            </Button>
+            {sectionsOpen && (
+              <ul className="absolute left-0 top-full mt-1 max-h-[60vh] w-72 overflow-y-auto rounded-md border border-border bg-background p-1.5 text-sm shadow-lg">
+                {sections.map((sec, i) => (
+                  <li key={i} className="flex items-baseline justify-between gap-3 px-1.5 py-0.5">
+                    <span className="truncate">{sec.section ?? 'Before the first heading'}</span>
+                    <span className="shrink-0 tabular-nums">{fmt(sec.earned)} / {fmt(sec.max)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
         {studentId && totalsForCurrent && returnedToStudent && (
           <span className="rounded-md bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">Returned</span>

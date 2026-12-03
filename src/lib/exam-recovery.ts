@@ -106,13 +106,14 @@ export async function applyHandinSnapshots(
     })
     checkpointsInserted = result.count
 
-    // Quiz answers are graded from LIVE userData (not handin checkpoints — those
-    // are read only for code editors). So when a backup carries quiz-* snapshots
-    // (offline recovery; the live hand-in only sends code editors), write them
-    // back into userData so a recovered attempt grades exactly like a synced one.
-    // Skipped for code-editor-*/other components, which grade off the checkpoint.
+    // Quiz answers and plugin-reported scores are graded from LIVE userData (not
+    // handin checkpoints — those are read only for code editors). So when a
+    // backup carries quiz-* / plugin-score-* snapshots (offline recovery; the
+    // live hand-in only sends code editors), write them back into userData so a
+    // recovered attempt grades exactly like a synced one. Skipped for
+    // code-editor-*/other components, which grade off the checkpoint.
     for (const s of snapshots) {
-      if (!s.componentId.startsWith('quiz-')) continue
+      if (!s.componentId.startsWith('quiz-') && !s.componentId.startsWith('plugin-score-')) continue
       const existing = await tx.userData.findFirst({
         where: { userId: studentId, siteId, adapter: s.componentId, itemId: pageId, targetType: null, targetId: null },
         select: { id: true, version: true },

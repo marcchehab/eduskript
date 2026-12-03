@@ -51,6 +51,7 @@ import {
 } from './types'
 import { SqlProgressBar } from './sql-progress-bar'
 import { compareResultSets, hasTopLevelOrderBy } from './sql-compare'
+import { scoreSqlAnswer } from './sql-check'
 import { appendOutputCapped } from './output-cap'
 import { PythonProgressBar } from './python-progress-bar'
 import { PythonTestResults } from './python-test-results'
@@ -3893,6 +3894,46 @@ export const CodeEditor = memo(function CodeEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isGradingCheck, isViewingSnapshot, studentSnapshot, gradeStudentId])
 
+  // Teacher grading of a gradable SQL editor (`solution` + `points`,
+  // components.ts kind 'sql'): once per student, re-run the student's handed-in
+  // query against the solution on THIS device and store the result as the
+  // check score of `sql-<id>` (the student's own verification is never
+  // trusted). No snapshot = nothing handed in = left unscored.
+  const sqlComponentId = `sql-${id}`
+  const isGradableSql = language === 'sql' && !!solution && checkPoints != null
+  const {
+    mode: sqlReviewMode,
+    studentId: sqlStudentId,
+    loadedStudentId: sqlLoadedStudentId,
+    review: sqlReview,
+    locked: sqlLocked,
+    refreshGrades: refreshSqlGrades,
+  } = useComponentReview(sqlComponentId)
+  const sqlCheckedForRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!isGradableSql || !solution || checkPoints == null || !pageId || !db) return
+    if (sqlReviewMode !== 'grade' || !sqlStudentId || sqlLoadedStudentId !== sqlStudentId || !sqlReview || sqlLocked) return
+    if (!isViewingSnapshot || snapshotLoading || !studentSnapshot) return
+    const payload = studentSnapshot.payload as CodeEditorData | null
+    const files = payload?.files ?? []
+    const query = files[payload?.activeFileIndex ?? 0]?.content ?? files[0]?.content ?? ''
+    if (!query.trim()) return
+    const key = `${sqlStudentId}:${studentSnapshot.createdAt}`
+    if (sqlCheckedForRef.current === key) return
+    sqlCheckedForRef.current = key
+    const studentId = sqlStudentId
+    void scoreSqlAnswer(query, solution, db, checkPoints)
+      .then((earned) =>
+        fetch(withSite(`/api/exams/${pageId}/check-run`), {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ studentId, componentId: sqlComponentId, earned, max: checkPoints, passed: earned > 0 ? 1 : 0, total: 1 }),
+        }),
+      )
+      .then((r) => { if (r.ok) refreshSqlGrades() })
+      .catch(() => {})
+  }, [isGradableSql, solution, checkPoints, pageId, db, sqlReviewMode, sqlStudentId, sqlLoadedStudentId, sqlReview, sqlLocked, isViewingSnapshot, snapshotLoading, studentSnapshot, sqlComponentId, refreshSqlGrades])
+
   // Output-only mode: auto-run once as soon as the editor is ready. The editor
   // panel is collapsed (display:none) but stays mounted, so runCode can read the
   // code from CodeMirror. Mirrors the grading auto-check guard pattern above.
@@ -5961,6 +6002,10 @@ export const CodeEditor = memo(function CodeEditor({
     {/* Student reviewing a returned exam: read-only score + feedback. The teacher
         grade view uses CodeScorePanel above instead. */}
     {hasChecks && !isGradingCheck && <ScoreBadge componentId={pythonCheckComponentId} />}
+
+    {/* Gradable SQL editor: score + feedback (teacher editable, student read-only).
+        The student's query is the snapshot shown in the editor above. */}
+    {isGradableSql && <ScoreBadge componentId={sqlComponentId} />}
 
     {/* Teacher class-overview progress — only in the "class overview" mode
         (no student selected). When viewing/grading one student we show their

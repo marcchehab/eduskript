@@ -28,10 +28,11 @@ import {
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog'
+import type { GradableKind } from '@/lib/scoring/components'
 
 interface Question {
   componentId: string
-  kind: 'quiz' | 'python'
+  kind: GradableKind
   questionType: string | null
   label: string | null
   maxPoints: number | null

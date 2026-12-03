@@ -30,6 +30,8 @@ export interface ComponentResult {
   kind: GradableComponent['kind']
   questionType?: GradableComponent['questionType']
   label?: string
+  /** h1/h2 section (display-only per-section totals, components.ts sectionTotals). */
+  section?: string
   earned: number
   max: number
   answered: boolean
@@ -85,6 +87,7 @@ export function aggregateStudent(
       kind: c.kind,
       questionType: c.questionType,
       label: c.label,
+      section: c.section,
       earned: s.earned,
       max: s.max,
       answered: s.answered,

@@ -25,6 +25,9 @@ export interface ReviewScoreComponent {
   kind: string
   questionType: string | null
   label: string | null
+  /** h1/h2 section for per-section totals; null before any h1/h2, and in
+   *  snapshots frozen before 2026-12-03 (absent). */
+  section?: string | null
   earned: number
   max: number
   autoEarned: number
@@ -78,6 +81,7 @@ export async function buildReviewScores(pageId: string, studentId: string, siteI
       kind: c.kind,
       questionType: c.questionType ?? null,
       label: c.label ?? null,
+      section: c.section ?? null,
       earned: c.earned,
       max: c.max,
       autoEarned: c.autoEarned,

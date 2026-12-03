@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseGradableComponents, extractComponentContext } from '@/lib/scoring/components'
+import { parseGradableComponents, extractComponentContext, sectionTotals, GRADABLE_KINDS } from '@/lib/scoring/components'
 
 const fence = '```'
 
@@ -46,9 +46,9 @@ describe('parseGradableComponents', () => {
   it('enumerates questions + python-checks in document order with ids, types, points', () => {
     const comps = parseGradableComponents(md)
     expect(comps).toEqual([
-      { componentId: 'quiz-p1', kind: 'quiz', questionType: 'text', maxPoints: 1, label: 'Aufgabe 1 — Modulo (1 Punkt)' },
-      { componentId: 'quiz-q3', kind: 'quiz', questionType: 'single', maxPoints: 2, label: 'Aufgabe 3 — Wahl (2 Punkte)' },
-      { componentId: 'python-check-a8', kind: 'python', maxPoints: 3, label: 'Aufgabe 8 — Fläche (3 Punkte)', checkCode: 'assert f() == 1', starterCode: 'def f():\n    pass' },
+      { componentId: 'quiz-p1', kind: 'quiz', questionType: 'text', maxPoints: 1, label: 'Aufgabe 1 — Modulo (1 Punkt)', section: 'Teil 1' },
+      { componentId: 'quiz-q3', kind: 'quiz', questionType: 'single', maxPoints: 2, label: 'Aufgabe 3 — Wahl (2 Punkte)', section: 'Teil 1' },
+      { componentId: 'python-check-a8', kind: 'python', maxPoints: 3, label: 'Aufgabe 8 — Fläche (3 Punkte)', section: 'Teil 2', checkCode: 'assert f() == 1', starterCode: 'def f():\n    pass' },
     ])
   })
 
@@ -80,6 +80,97 @@ ${fence}`
     expect(py?.starterCode).toContain('def doppelt(x):')
     expect(py?.starterCode).toContain('pass')
     expect(py?.checkCode).toContain('assert doppelt(2) == 4')
+  })
+})
+
+describe('GRADABLE_KINDS table', () => {
+  const all = `## Aufgabe 1
+
+<question id="q1" type="single" points="2">
+<answer correct="true">A</answer>
+</question>
+
+## Aufgabe 2
+
+${fence}sql editor id="s1" db="shop.db" solution="SELECT name FROM t WHERE x = 'a'" points="3"
+SELECT
+${fence}
+
+${fence}sql editor id="s-nopoints" db="shop.db" solution="SELECT 1"
+${fence}
+
+${fence}sql editor id="s-nosolution" db="shop.db" points="2"
+${fence}
+
+## Aufgabe 3
+
+<plugin src="teacher/game" id="g1" points="4" />
+<plugin src="teacher/other" points="1" />
+<plugin src="teacher/ungraded" id="g2" />
+`
+
+  it('covers quiz, python, sql and plugin', () => {
+    expect(GRADABLE_KINDS.map((k) => k.kind).sort()).toEqual(['plugin', 'python', 'quiz', 'sql'])
+  })
+
+  it('maps each kind to the runtime componentId, with max points and section', () => {
+    expect(parseGradableComponents(all)).toEqual([
+      { componentId: 'quiz-q1', kind: 'quiz', questionType: 'single', maxPoints: 2, label: 'Aufgabe 1', section: 'Aufgabe 1' },
+      { componentId: 'sql-s1', kind: 'sql', maxPoints: 3, label: 'Aufgabe 2', section: 'Aufgabe 2' },
+      { componentId: 'plugin-score-g1', kind: 'plugin', maxPoints: 4, label: 'Aufgabe 3', section: 'Aufgabe 3' },
+      // No id: the runtime keys the score by src (plugin-container.tsx).
+      { componentId: 'plugin-score-teacher/other', kind: 'plugin', maxPoints: 1, label: 'Aufgabe 3', section: 'Aufgabe 3' },
+    ])
+  })
+
+  it('skips sql editors without solution or points and plugins without points', () => {
+    const ids = parseGradableComponents(all).map((c) => c.componentId)
+    expect(ids).not.toContain('sql-s-nopoints')
+    expect(ids).not.toContain('sql-s-nosolution')
+    expect(ids).not.toContain('plugin-score-g2')
+  })
+
+  it('does not treat a python editor as sql or a <plugin> inside a fence as gradable', () => {
+    const md2 = `${fence}python editor id="p" points="2"\nprint(1)\n${fence}\n${fence}markdown\n<plugin src="a/b" id="x" points="3" />\n${fence}\n`
+    expect(parseGradableComponents(md2)).toEqual([])
+  })
+
+  it('labels with the nearest heading but sections by the nearest h1/h2', () => {
+    const md3 = `# Test\n\n## Aufgabe 1\n\n### a)\n\n<question id="a" points="1">\n</question>\n`
+    expect(parseGradableComponents(md3)[0]).toMatchObject({ label: 'a)', section: 'Aufgabe 1' })
+    expect(parseGradableComponents('<question id="b" points="1">\n</question>')[0].section).toBeUndefined()
+  })
+})
+
+describe('sectionTotals', () => {
+  it('sums earned and max per consecutive section, in order', () => {
+    expect(sectionTotals([
+      { section: 'Aufgabe 1', earned: 1, max: 2 },
+      { section: 'Aufgabe 1', earned: 0.5, max: 1 },
+      { section: 'Aufgabe 2', earned: 3, max: 3 },
+    ])).toEqual([
+      { section: 'Aufgabe 1', earned: 1.5, max: 3 },
+      { section: 'Aufgabe 2', earned: 3, max: 3 },
+    ])
+  })
+
+  it('groups components before any h1/h2 under null and rounds to 0.1', () => {
+    expect(sectionTotals([
+      { section: null, earned: 0.1, max: 1 },
+      { earned: 0.2, max: 1 },
+    ])).toEqual([{ section: null, earned: 0.3, max: 2 }])
+  })
+
+  it('starts a new entry when a section reappears later', () => {
+    expect(sectionTotals([
+      { section: 'A', earned: 1, max: 1 },
+      { section: 'B', earned: 0, max: 1 },
+      { section: 'A', earned: 1, max: 1 },
+    ]).map((t) => t.section)).toEqual(['A', 'B', 'A'])
+  })
+
+  it('returns nothing for no components', () => {
+    expect(sectionTotals([])).toEqual([])
   })
 })
 

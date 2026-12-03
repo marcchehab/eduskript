@@ -94,3 +94,17 @@ describe('scoreComponent — feedback resolves independently of points', () => {
     expect(scoreComponent({ sources: [check(1, 2)] }).feedback).toBeNull()
   })
 })
+
+describe('scoreComponent — plugin-reported score', () => {
+  const plugin = (earned: number): ScoreSource => ({ source: 'plugin', priority: SCORE_PRIORITY.plugin, earned, max: 4 })
+
+  it('counts as the auto score and is the effective source when alone', () => {
+    const r = scoreComponent({ declaredMax: 4, sources: [plugin(3)] })
+    expect(r).toMatchObject({ earned: 3, max: 4, autoEarned: 3, effectiveSource: 'plugin', overridden: false })
+  })
+
+  it('is outranked by a teacher override', () => {
+    const r = scoreComponent({ declaredMax: 4, sources: [plugin(3), override(1)] })
+    expect(r).toMatchObject({ earned: 1, autoEarned: 3, effectiveSource: 'override', overridden: true })
+  })
+})

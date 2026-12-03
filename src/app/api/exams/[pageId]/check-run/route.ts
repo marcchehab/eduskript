@@ -1,11 +1,15 @@
 /**
- * Persist an authoritative python re-run result computed on the teacher's
- * device, as a ComponentScore(source="check"). This is the "check score" the
- * scoring engine reads for the component (the highest-priority source with
- * points still wins overall — an override or AI score can outrank it).
+ * Persist a score computed on the teacher's device, as a ComponentScore:
+ * - source "check" (default): python asserts, quiz answer key or SQL solution
+ *   re-run against the student's answer — the authoritative auto score.
+ * - source "plugin": the score a `<plugin points>` reported from the student's
+ *   browser, copied over unchanged (capped to max by the caller) — untrusted,
+ *   shown as "reported by plugin" so the teacher checks it.
+ * The highest-priority source with points still wins overall — an override or
+ * AI score can outrank either.
  *
  * PUT /api/exams/[pageId]/check-run   (manager of the attempt's site; optional body.siteId)
- * body: { studentId, componentId, earned, max, passed, total }
+ * body: { studentId, componentId, earned, max, passed, total, source? }
  */
 
 import { NextRequest, NextResponse } from 'next/server'
@@ -40,6 +44,7 @@ export async function PUT(
     // Don't let a check re-run mutate a returned exam's frozen scores.
     if (await isStudentReturned(pageId, studentId, siteId)) return returnedLockResponse('student')
 
+    const source = body.source === 'plugin' ? 'plugin' : 'check'
     const earned = Number(body.earned)
     const max = Number(body.max)
     const passed = Number(body.passed)
@@ -49,7 +54,7 @@ export async function PUT(
     }
 
     const data = {
-      priority: SCORE_PRIORITY.check,
+      priority: SCORE_PRIORITY[source],
       earned,
       max,
       meta: { passed, total },
@@ -57,9 +62,9 @@ export async function PUT(
     }
     const run = await prisma.componentScore.upsert({
       where: {
-        pageId_studentId_componentId_source_siteId: { pageId, studentId, componentId, source: 'check', siteId },
+        pageId_studentId_componentId_source_siteId: { pageId, studentId, componentId, source, siteId },
       },
-      create: { pageId, studentId, siteId, componentId, source: 'check', ...data },
+      create: { pageId, studentId, siteId, componentId, source, ...data },
       update: data,
     })
     return NextResponse.json({ run })
