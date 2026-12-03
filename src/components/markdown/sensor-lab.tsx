@@ -4,8 +4,9 @@
  * `<sensor-lab sensors="acc_g,gyro" />`: measure with a phone, get the raw data on the page.
  *
  * Shows a QR code with a random token. The phone opens /sensor/<token>?s=… (sensors preselected
- * from the attribute; students can change them there), streams batches to /api/sensor/<token>,
- * and this component receives them over SSE. No analysis: per sensor a live chart (axes toggle)
+ * from the attribute; students can change them there), taps Ready, and from then on measurements
+ * start/stop on the phone or with the button here (commands relayed to the phone). Batches go
+ * to /api/sensor/<token> and arrive here over SSE. No analysis: per sensor a live chart (axes toggle)
  * and a CSV download.
  *
  * Storage is client-only: runs live in this browser's localStorage per page path (best effort:
@@ -29,6 +30,14 @@ const MAX_ROWS = 100_000
 const COLORS = ['#e03131', '#2f9e44', '#1971c2', '#f08c00']
 const TOKEN_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789'
 
+/** Page → phone command via the relay; false if no phone page is listening. */
+async function sendCommand(token: string, command: 'start' | 'stop' | 'hello'): Promise<boolean> {
+  try {
+    const r = await fetch(`/api/sensor/${token}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command }) })
+    return r.ok && (await r.json()).listeners > 0
+  } catch { return false }
+}
+
 function newToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(24))
   return Array.from(bytes, b => TOKEN_CHARS[b % TOKEN_CHARS.length]).join('')
@@ -40,7 +49,10 @@ export function SensorLab({ sensors }: { sensors?: string }) {
   const [qr, setQr] = useState<string | null>(null)
   const [phoneUrl, setPhoneUrl] = useState('')
   const [connected, setConnected] = useState(false)
-  const [live, setLive] = useState(false)
+  // What the phone reports: none = never heard of it, off = page open but not armed.
+  const [phone, setPhone] = useState<'none' | 'off' | 'ready' | 'recording'>('none')
+  const live = phone === 'recording'
+  const [cmdError, setCmdError] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
   // Runs are mutated in place (appending ~120 rows per 500 ms); `tick` triggers the re-render.
   const runsRef = useRef<Run[]>([])
@@ -74,14 +86,20 @@ export function SensorLab({ sensors }: { sensors?: string }) {
   useEffect(() => {
     if (!token) return
     const es = new EventSource(`/api/sensor/${token}`)
-    es.onopen = () => setConnected(true)
+    // Ask an already-open phone for its state (reply: status ready/recording/off).
+    es.onopen = () => { setConnected(true); void sendCommand(token, 'hello') }
     es.onerror = () => setConnected(false)
     es.onmessage = (msg) => {
       let ev: { type?: string; data?: Batch; status?: string }
       try { ev = JSON.parse(msg.data) } catch { return }
       if (ev.type !== 'data') return
+      const st = ev.status
+      if (st === 'ready' || st === 'off') { setPhone(st); return }
+      if (st === 'recording') setPhone('recording')
+      const hasRows = Object.values(ev.data ?? {}).some(r => r?.length)
+      if (st !== 'start' && st !== 'stop' && !hasRows) return
       const runs = runsRef.current
-      if (ev.status === 'start' || !runs.length) {
+      if (st === 'start' || !runs.length) {
         runs.push({ id: (runs.at(-1)?.id ?? 0) + 1, started: Date.now(), data: {} })
         setSelId(null)
       }
@@ -91,8 +109,8 @@ export function SensorLab({ sensors }: { sensors?: string }) {
         const arr = (run.data[k] ??= [])
         for (const r of rows) if (arr.length < MAX_ROWS) arr.push(r)
       }
-      if (ev.status === 'start') setLive(true)
-      if (ev.status === 'stop') { setLive(false); save() }
+      if (st === 'start') setPhone('recording')
+      if (st === 'stop') { setPhone('ready'); save() }
       setTick(n => n + 1)
     }
     return () => es.close()
@@ -134,8 +152,19 @@ export function SensorLab({ sensors }: { sensors?: string }) {
         </div>
         <div className="min-w-0 flex-1 text-sm">
           <div className="mb-2 text-muted-foreground">
-            {!connected ? 'Connecting…' : live ? 'Measuring…' : runs.length ? 'Phone stopped. Start again on the phone for a new run.' : 'Waiting for the phone. Choose sensors there and tap Start.'}
+            {!connected ? 'Connecting…'
+              : live ? 'Measuring…'
+              : phone === 'ready' ? 'Phone ready.'
+              : 'Waiting for the phone. Scan the code, choose sensors, tap Ready.'}
           </div>
+          {(phone === 'ready' || live) && token && (
+            <button type="button"
+              onClick={async () => setCmdError(!(await sendCommand(token, live ? 'stop' : 'start')))}
+              className={`mb-3 rounded-md px-4 py-1.5 font-medium text-white ${live ? 'bg-orange-600 hover:bg-orange-700' : 'bg-blue-600 hover:bg-blue-700'}`}>
+              {live ? 'Stop measurement' : 'Start measurement'}
+            </button>
+          )}
+          {cmdError && <div className="mb-2 text-xs text-orange-600">The phone did not get the command. Is its page still open?</div>}
           {runs.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
               {runs.map(r => {
@@ -326,7 +355,8 @@ function Overview({ run, full, view, setView, hoverT }: {
     let lo = Infinity, hi = -Infinity
     for (const r of curve.rows) { const v = curve.value(r); if (v != null) { if (v < lo) lo = v; if (v > hi) hi = v } }
     if (!Number.isFinite(lo)) return
-    if (hi - lo < 1e-6) { lo -= 1; hi += 1 }
+    // At least 2 units tall, so a phone lying still shows a flat line, not magnified noise.
+    if (hi - lo < 2) { const m = (hi + lo) / 2; lo = m - 1; hi = m + 1 }
     const Y = (v: number) => h - 3 - ((v - lo) / (hi - lo)) * (h - 6)
 
     ctx.strokeStyle = fg; ctx.globalAlpha = 0.25; ctx.strokeRect(PAD.l + 0.5, 0.5, w - PAD.l - PAD.r - 1, h - 1)

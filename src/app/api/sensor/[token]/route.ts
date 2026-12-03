@@ -1,8 +1,10 @@
 /**
  * Relay between a phone measuring with its sensors and the page showing `<sensor-lab>`.
  *
- * POST: the phone page (src/app/(app)/sensor/[token]/route.ts) sends a batch every 500 ms.
- * GET:  the page subscribes via SSE.
+ * Two directions, both over this route:
+ * - phone → page: POST {data, status?} (a batch every 500 ms while recording); the page listens
+ *   with GET (SSE).
+ * - page → phone: POST {command: start|stop|hello}; the phone listens with GET ?role=phone.
  *
  * In-process relay (a Map of listeners on globalThis), deliberately not the Postgres event bus:
  * ~100 phones × 2 POST/s would otherwise mean ~200 NOTIFYs/s. Consequence: it only works while
@@ -30,6 +32,8 @@ const g = globalThis as unknown as { __sensorRelay?: Map<string, Set<Listener>> 
 const relay = (g.__sensorRelay ??= new Map<string, Set<Listener>>())
 
 const MAX_BODY_BYTES = 64 * 1024
+const STATUSES = new Set(['ready', 'start', 'stop', 'off', 'recording'])
+const phoneChannel = (token: string) => `${token}:phone`
 const MAX_STREAM_MS = 30 * 60 * 1000
 
 export async function POST(request: NextRequest, { params }: RouteParams) {
@@ -39,10 +43,21 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
   let body: unknown
   try { body = await request.json() } catch { return new Response('Bad JSON', { status: 400 }) }
-  const { data, status } = (body ?? {}) as { data?: unknown; status?: unknown }
+  const { data, status, command } = (body ?? {}) as { data?: unknown; status?: unknown; command?: unknown }
+
+  if (command !== undefined) {
+    if (command !== 'start' && command !== 'stop' && command !== 'hello') return new Response('Bad command', { status: 400 })
+    const phones = relay.get(phoneChannel(token))
+    if (phones?.size) {
+      const chunk = `data: ${JSON.stringify({ type: 'command', command })}\n\n`
+      for (const l of phones) l(chunk)
+    }
+    return Response.json({ listeners: phones?.size ?? 0 })
+  }
+
   const batch = validateBatch(data ?? {})
   if (!batch) return new Response('Bad data', { status: 400 })
-  const st = status === 'start' || status === 'stop' ? status : undefined
+  const st = typeof status === 'string' && STATUSES.has(status) ? status : undefined
 
   const listeners = relay.get(token)
   if (listeners?.size) {
@@ -56,6 +71,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 export async function GET(request: NextRequest, { params }: RouteParams) {
   const { token } = await params
   if (!SENSOR_TOKEN_RE.test(token)) return new Response('Bad token', { status: 400 })
+  const channel = request.nextUrl.searchParams.get('role') === 'phone' ? phoneChannel(token) : token
 
   const stream = new TransformStream()
   const writer = stream.writable.getWriter()
@@ -71,14 +87,14 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     active = false
     clearInterval(ping)
     clearTimeout(lifetime)
-    const set = relay.get(token)
+    const set = relay.get(channel)
     set?.delete(send)
-    if (set && !set.size) relay.delete(token)
+    if (set && !set.size) relay.delete(channel)
     writer.close().catch(() => {})
   }
 
-  if (!relay.has(token)) relay.set(token, new Set())
-  relay.get(token)!.add(send)
+  if (!relay.has(channel)) relay.set(channel, new Set())
+  relay.get(channel)!.add(send)
   request.signal.addEventListener('abort', cleanup)
   send(`data: ${JSON.stringify({ type: 'connected' })}\n\n`)
 

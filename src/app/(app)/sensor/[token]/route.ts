@@ -2,12 +2,17 @@
  * Phone measurement page for `<sensor-lab>`, opened by scanning the QR code.
  *
  * Plain HTML (no React, no login, not in an iframe, so the browser's permission prompts work).
- * The student picks sensors (preselected via ?s=acc_g,gyro from the page), taps Start, and the
- * page posts a batch every 500 ms to /api/sensor/<token>, which relays it to the Eduskript page.
+ * The student picks sensors (preselected via ?s=acc_g,gyro from the page) and taps Ready: the
+ * phone asks for permissions and starts reading. Start/Stop then works on the phone or on the
+ * Eduskript page (commands arrive over SSE, ?role=phone), so a phone clamped into a case needs no
+ * further touch. While recording, a batch is posted every 500 ms to /api/sensor/<token>.
+ * Status posts: ready / start / stop / off (+ recording as the answer to hello), so the page
+ * knows what the phone is doing.
  *
  * Needs HTTPS (sensor APIs are secure-context only), so it does not work over plain-http LAN dev.
- * iOS: motion/orientation permission is requested on the Start tap; the microphone via
- * getUserMedia; GPS via the browser's location prompt.
+ * iOS: motion/orientation permission is requested on the Ready tap; the microphone via
+ * getUserMedia; GPS via the browser's location prompt. If the screen turns off or the page is
+ * hidden, recording stops (browsers pause sensors then); the wake lock tries to prevent that.
  *
  * @see src/lib/sensor/sensors.ts, src/app/api/sensor/[token]/route.ts, src/components/markdown/sensor-lab.tsx
  */
@@ -45,6 +50,7 @@ function phonePage(token: string, selected: string[]): string {
 :root{color-scheme:light dark;--fg:#1e1e1e;--muted:#6b7280;--bg:#fff;--card:#f1f3f5;--accent:#1971c2;--ok:#2f9e44;--warn:#e8590c}
 @media (prefers-color-scheme:dark){:root{--fg:#e9ecef;--muted:#adb5bd;--bg:#141517;--card:#25262b;--accent:#4dabf7;--ok:#51cf66;--warn:#ff922b}}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;padding:20px 16px 40px;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:32rem;margin-inline:auto}
 h1{font-size:1.2rem;margin:0 0 12px}
 label.s{display:flex;align-items:flex-start;gap:12px;padding:12px;border-radius:10px;background:var(--card);margin-bottom:8px}
@@ -60,14 +66,18 @@ button.stop{background:var(--warn)}
 </style></head><body>
 <h1>Eduskript sensors</h1>
 <div id="list"></div>
-<button id="btn">Start</button>
-<div id="status"></div>
+<button id="arm">Ready</button>
+<button id="btn" hidden>Start</button>
+<div id="status">Choose sensors, then tap Ready. After that the measurement can also be started and stopped on the Eduskript page.</div>
+<p class="hint"><a href="#" id="disarm" hidden>Change sensors</a></p>
 <p class="hint">Keep this page open and the screen on while measuring. The data goes only to the Eduskript page that showed the QR code; nothing is stored on the server.</p>
 <script>
 (function(){
   var SENSORS=${js(SENSORS)}, SELECTED=${js(selected)}, URL_='/api/sensor/'+${js(token)}, MAX=${MAX_ROWS_PER_BATCH};
-  var list=document.getElementById('list'), btn=document.getElementById('btn'), st=document.getElementById('status');
-  var running=false, t0=0, buf={}, got={}, timer=0, wake=null, stops=[], lastShow={};
+  var list=document.getElementById('list'), armBtn=document.getElementById('arm'), btn=document.getElementById('btn'),
+      disarmLink=document.getElementById('disarm'), st=document.getElementById('status');
+  // armed: sensors are read (live values shown here); recording: samples are also sent to the page.
+  var armed=false, recording=false, t0=0, buf={}, got={}, timer=0, wake=null, stops=[], lastShow={};
   var boxes={}, vals={};
   Object.keys(SENSORS).forEach(function(k){
     var s=SENSORS[k], l=document.createElement('label'); l.className='s';
@@ -76,20 +86,21 @@ button.stop{background:var(--warn)}
     boxes[k]=l.querySelector('input'); boxes[k].checked=SELECTED.indexOf(k)>=0;
     vals[k]=l.querySelector('.val'); list.appendChild(l);
   });
-  function on(k){ return running&&boxes[k].checked; }
-  function now(){ return performance.now()-t0; }
   function fmt(v){ return v==null?'–':(Math.abs(v)>=1000?v.toFixed(0):v.toFixed(2)); }
   function push(k,vs){
-    if(!on(k)) return; var t=now(); (buf[k]=buf[k]||[]).push([t].concat(vs)); got[k]=true;
-    if(!lastShow[k]||t-lastShow[k]>150){ lastShow[k]=t; vals[k].className='val';
+    if(!armed||!boxes[k].checked) return;
+    var now=performance.now(); got[k]=true;
+    if(recording) (buf[k]=buf[k]||[]).push([now-t0].concat(vs));
+    if(!lastShow[k]||now-lastShow[k]>150){ lastShow[k]=now; vals[k].className='val';
       vals[k].textContent=SENSORS[k].cols.map(function(c,i){return c+' '+fmt(vs[i])+' '+SENSORS[k].units[i];}).join('  '); }
   }
   function num(v){ return typeof v==='number'&&isFinite(v)?v:null; }
   function setStatus(text,ok){ st.textContent=text; st.className=ok?'ok':''; }
+  function idleText(){ return 'Ready. Start here or on the Eduskript page.'; }
   function post(body){
     return fetch(URL_,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),keepalive:true})
       .then(function(r){ if(!r.ok) throw 0; return r.json(); })
-      .then(function(j){ if(running) setStatus(j.listeners?'Measuring… data arrives on the page.':'Measuring, but the Eduskript page is not open.',!!j.listeners); })
+      .then(function(j){ if(recording) setStatus(j.listeners?'Measuring… data arrives on the page.':'Measuring, but the Eduskript page is not open.',!!j.listeners); })
       .catch(function(){ setStatus('Connection problem, retrying…'); });
   }
   function flush(status){
@@ -123,16 +134,17 @@ button.stop{background:var(--warn)}
       {enableHighAccuracy:true,maximumAge:0});
     stops.push(function(){ navigator.geolocation.clearWatch(id); });
   }
-  function start(){
+  function lockScreen(){ if(navigator.wakeLock&&!wake) navigator.wakeLock.request('screen').then(function(w){ wake=w; w.addEventListener('release',function(){ wake=null; }); }).catch(function(){}); }
+  // Tap "Ready": permissions (iOS needs them inside the tap) + start reading the sensors.
+  function arm(){
     if(!window.isSecureContext){ setStatus('Sensors need HTTPS.'); return; }
     var want=Object.keys(SENSORS).filter(function(k){return boxes[k].checked;});
     if(!want.length){ setStatus('Select at least one sensor.'); return; }
     var motion=want.some(function(k){return k==='acc_g'||k==='acc'||k==='gyro';}), orient=want.indexOf('orient')>=0;
-    // iOS: permission requests must start synchronously inside the tap.
     var perms=[];
     if(motion&&typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission) perms.push(DeviceMotionEvent.requestPermission());
     if(orient&&typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission) perms.push(DeviceOrientationEvent.requestPermission());
-    running=true; t0=performance.now(); buf={}; got={}; stops=[];
+    armed=true; got={}; stops=[];
     want.forEach(function(k){ vals[k].className='val'; vals[k].textContent='…'; });
     if(want.indexOf('sound')>=0) startSound();
     if(want.indexOf('gps')>=0) startGps();
@@ -141,21 +153,47 @@ button.stop{background:var(--warn)}
       if(motion){ window.addEventListener('devicemotion',onMotion); stops.push(function(){ window.removeEventListener('devicemotion',onMotion); }); }
       if(orient){ window.addEventListener('deviceorientation',onOrient); stops.push(function(){ window.removeEventListener('deviceorientation',onOrient); }); }
     }).catch(function(){ setStatus('Motion access was denied.'); });
-    post({data:{},status:'start'}); timer=setInterval(function(){ flush(); },500);
-    btn.textContent='Stop'; btn.className='stop';
     Object.keys(boxes).forEach(function(k){ boxes[k].disabled=true; });
-    if(navigator.wakeLock) navigator.wakeLock.request('screen').then(function(w){wake=w;}).catch(function(){});
-    setTimeout(function(){ if(!running) return; want.forEach(function(k){ if(!got[k]&&vals[k].className==='val'&&k!=='gps'){ vals[k].className='val na'; vals[k].textContent='No data: not available on this phone or not allowed.'; } }); },2000);
+    armBtn.hidden=true; btn.hidden=false; disarmLink.hidden=false; btn.textContent='Start'; btn.className='';
+    setStatus(idleText(),true); lockScreen(); post({data:{},status:'ready'});
+    setTimeout(function(){ if(!armed) return; want.forEach(function(k){ if(!got[k]&&vals[k].className==='val'&&k!=='gps'){ vals[k].className='val na'; vals[k].textContent='No data: not available on this phone or not allowed.'; } }); },2000);
   }
-  function stop(){
-    stops.forEach(function(f){ try{f();}catch(e){} }); stops=[];
-    clearInterval(timer); for(var i=0;i<20&&Object.keys(buf).some(function(k){return buf[k].length;});i++) flush(); flush('stop'); running=false;
-    btn.textContent='Start'; btn.className=''; setStatus('Stopped. Tap Start for a new run.');
+  function disarm(){
+    if(recording) stop();
+    stops.forEach(function(f){ try{f();}catch(e){} }); stops=[]; armed=false;
     Object.keys(boxes).forEach(function(k){ boxes[k].disabled=false; });
+    armBtn.hidden=false; btn.hidden=true; disarmLink.hidden=true;
+    setStatus('Choose sensors, then tap Ready.'); post({data:{},status:'off'});
     if(wake){ wake.release().catch(function(){}); wake=null; }
   }
-  btn.addEventListener('click',function(){ running?stop():start(); });
-  document.addEventListener('visibilitychange',function(){ if(document.hidden&&running) stop(); });
+  function start(){
+    if(!armed||recording) return;
+    recording=true; t0=performance.now(); buf={};
+    post({data:{},status:'start'}); timer=setInterval(function(){ flush(); },500);
+    btn.textContent='Stop'; btn.className='stop'; setStatus('Measuring…',true);
+  }
+  function stop(){
+    if(!recording) return;
+    clearInterval(timer); for(var i=0;i<20&&Object.keys(buf).some(function(k){return buf[k].length;});i++) flush();
+    recording=false; flush('stop');
+    btn.textContent='Start'; btn.className=''; setStatus(idleText(),true);
+  }
+  armBtn.addEventListener('click',arm);
+  btn.addEventListener('click',function(){ recording?stop():start(); });
+  disarmLink.addEventListener('click',function(e){ e.preventDefault(); disarm(); });
+  // Commands from the Eduskript page (start/stop; hello = "tell me your state").
+  var es=new EventSource(URL_+'?role=phone');
+  es.onmessage=function(m){
+    var ev; try{ ev=JSON.parse(m.data); }catch(e){ return; }
+    if(ev.type!=='command') return;
+    if(ev.command==='start') start();
+    else if(ev.command==='stop') stop();
+    else if(ev.command==='hello') post({data:{},status:recording?'recording':armed?'ready':'off'});
+  };
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden){ if(recording) stop(); } else if(armed) lockScreen();
+  });
+  window.addEventListener('pagehide',function(){ if(armed) post({data:{},status:'off'}); });
 })();
 </script></body></html>`
 }
