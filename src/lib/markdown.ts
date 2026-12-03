@@ -164,6 +164,7 @@ export const RESERVED_SLUGS = [
   'test',
   'health',
   'embed',
+  'sensor',
   'import',
   '_next',
   'static',

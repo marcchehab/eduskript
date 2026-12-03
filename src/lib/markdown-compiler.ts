@@ -139,6 +139,7 @@ export const sanitizeSchema = {
     'pricing', // Public price table, live plans from /api/plans (pricing-table.tsx)
     'ping', // Server-side TCP-connect "ping" terminal (not ICMP)
     'leaderboard', // List fed by plugins with share="…", see src/lib/plugin-share.ts
+    'sensor-lab', // Phone sensors via QR code → live charts + CSV (sensor-lab.tsx)
     'ai-feedback', // Student-triggered AI feedback on annotation strokes / pasted screenshots
     'login-codes', // Live login-code display for an inbound-email hook (CloudMailin)
     'onlyfor', // Audience gate (auth/anon/students/class) — wraps children
@@ -219,6 +220,7 @@ export const sanitizeSchema = {
     'helpvideo': ['topic'],
     'ping': ['host', 'count', 'os'],
     'leaderboard': ['source', 'value', 'limit'],
+    'sensor-lab': ['sensors'],
     // AI feedback on student work. prompt is the teacher's grading instruction;
     // the server re-reads it from page content, the attr here is authoring UX.
     'ai-feedback': ['id', 'prompt', 'label'],

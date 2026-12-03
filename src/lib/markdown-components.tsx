@@ -64,6 +64,7 @@ import { TIKZ_PREAMBLE_FILE } from '@/lib/tikz/document'
 import type { TikzResult } from '@/lib/tikz/render.server'
 import { MoleculeDiagram } from '@/components/markdown/molecule'
 import { LoginCodes } from '@/components/markdown/login-codes'
+import { SensorLab } from '@/components/markdown/sensor-lab'
 import { OnlyFor } from '@/components/markdown/only-for'
 import { AIFeedback } from '@/components/markdown/ai-feedback'
 import { AiFeedbackSolutionGizmo, type AiFeedbackSolutionApi } from '@/components/markdown/ai-feedback-solution-gizmo'
@@ -1517,6 +1518,10 @@ export function createMarkdownComponents(
 
     // Parsed answer="…" of a <blank> (rehypeQuizFeedback); rendered by the blank above.
     'blank-answer': ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+
+    'sensor-lab': (props: Record<string, unknown>) => (
+      <SensorLab sensors={typeof props.sensors === 'string' ? props.sensors : undefined} />
+    ),
 
     'leaderboard': (props: Record<string, unknown>) => {
       const line = Number(props['data-source-line-start'] ?? props['dataSourceLineStart'])

@@ -167,6 +167,7 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith('/classes/') || // old class invite links (/classes/join/<code> → /join/<code>)
     pathname.startsWith('/join/') || // class invite links
     pathname.startsWith('/embed/') ||
+    pathname.startsWith('/sensor/') || // phone measurement page for <sensor-lab> (QR code)
     pathname.startsWith('/exam/') ||
     pathname.startsWith('/exam-complete') ||
     pathname.startsWith('/seb-required') ||
