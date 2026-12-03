@@ -25,6 +25,7 @@
  */
 
 import { parseMatchQuestionMarkdown } from '@/lib/match-question'
+import { normalizeQuestionType } from '@/lib/question-type'
 
 export type GradableKind = 'quiz' | 'python'
 
@@ -139,7 +140,7 @@ export function parseGradableComponents(content: string): GradableComponent[] {
       const tag = qMatch[0]
       const id = attr(tag, 'id')
       if (id) {
-        const type = (attr(tag, 'type') as GradableComponent['questionType']) ?? 'multiple'
+        const type = normalizeQuestionType(attr(tag, 'type'))
         const component: GradableComponent = {
           componentId: `quiz-${id}`,
           kind: 'quiz',

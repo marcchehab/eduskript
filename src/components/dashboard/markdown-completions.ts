@@ -141,7 +141,7 @@ const TAG_ATTRS: Record<string, AttrDef[]> = {
   ],
   'question': [
     { label: 'id', info: 'Unique question ID' },
-    { label: 'type', info: 'single | multiple | text | number | range | match (default: multiple)' },
+    { label: 'type', info: 'single | multiple (alias: multi) | text | number | range | match (default: multiple)' },
     { label: 'feedback', info: 'check (Check button, default) | instant (on every change) | none (silent poll). Ignored on exam pages' },
     { label: 'attempts', info: 'Check mode: presses before the question locks (default 1), or "unlimited"' },
     { label: 'showFeedback', info: 'Legacy: "true" = feedback="instant", "false" = feedback="none"' },

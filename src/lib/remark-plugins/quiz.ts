@@ -1,5 +1,6 @@
 import { visit } from 'unist-util-visit'
 import type { Root, RootContent, BlockContent, Paragraph, Text } from 'mdast'
+import { normalizeQuestionType } from '@/lib/question-type'
 
 /**
  * Remark plugin to transform Quiz Question/Option components
@@ -254,7 +255,7 @@ function parseQuestionBlock(content: string): { attrs: QuestionAttributes; optio
 
   const attrs: QuestionAttributes = {
     id: idMatch ? idMatch[1] : fallbackId,
-    type: typeMatch?.[1],
+    type: typeMatch?.[1] ? normalizeQuestionType(typeMatch[1]) : undefined,
     showFeedback: showFeedbackMatch?.[1],
     feedback: feedbackMatch?.[1],
     attempts: attemptsMatch?.[1],

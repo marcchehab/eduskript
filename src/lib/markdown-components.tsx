@@ -74,6 +74,7 @@ import { KaraArchive } from '@/components/markdown/kara-archive'
 import { PublicThemeToggle } from '@/components/public/theme-toggle'
 import { PageNav } from '@/components/markdown/page-nav'
 import type { PageNavLink } from '@/lib/page-nav.server'
+import { normalizeQuestionType } from '@/lib/question-type'
 
 // Simple hash function for generating stable IDs
 function hashCode(str: string): string {
@@ -838,7 +839,7 @@ export function createMarkdownComponents(
   // Quiz components
   function QuizQuestionComponent({ children, ...props }: React.HTMLAttributes<HTMLElement> & Record<string, unknown>) {
     const id = (props['id'] as string) || ''
-    const type = ((props['type'] as string) || 'multiple') as 'single' | 'multiple' | 'text' | 'number' | 'range' | 'match'
+    const type = normalizeQuestionType(props['type'])
     // Explicit author value if set; otherwise undefined so the Question can
     // default it per context (exam pages default feedback OFF — see QuestionInner).
     const showFeedbackSet = props['showFeedback'] !== undefined || props['showfeedback'] !== undefined
