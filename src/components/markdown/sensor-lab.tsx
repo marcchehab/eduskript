@@ -18,7 +18,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pencil, X } from 'lucide-react'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
-import { SENSORS, SENSOR_KEYS, parseSensorList, type Batch, type Row, type SensorKey } from '@/lib/sensor/sensors'
+import { SENSORS, SENSOR_KEYS, parseSensorList, type Batch, type Row, type SensorKey, type SensorSpec } from '@/lib/sensor/sensors'
 
 interface Run { id: number; started: number; name?: string; data: Partial<Record<SensorKey, Row[]>> }
 
@@ -47,6 +47,9 @@ export function SensorLab({ sensors }: { sensors?: string }) {
   const [, setTick] = useState(0)
   const [selId, setSelId] = useState<number | null>(null) // null = latest
   const [editId, setEditId] = useState<number | null>(null)
+  // Shared by all charts of the shown run: hovered time (ms) and zoomed time span (null = whole run).
+  const [hoverT, setHoverT] = useState<number | null>(null)
+  const [view, setView] = useState<TimeRange | null>(null)
   const storeKey = useRef('')
   const presetKey = preset.join(',')
 
@@ -98,6 +101,9 @@ export function SensorLab({ sensors }: { sensors?: string }) {
   const runs = runsRef.current
   const run = (selId != null && runs.find(r => r.id === selId)) || runs.at(-1)
   const lastId = runs.at(-1)?.id
+  const full = run ? fullRange(run) : null
+  const shownId = run?.id
+  useEffect(() => { setView(null) }, [shownId]) // zoom belongs to one run
   const changed = () => { save(); setTick(n => n + 1) }
 
   const deleteRun = (id: number) => {
@@ -175,14 +181,23 @@ export function SensorLab({ sensors }: { sensors?: string }) {
           {saveFailed && <div className="mt-2 text-xs text-orange-600">Too much data to keep after a reload. Download the CSV files.</div>}
         </div>
       </div>
-      {run && SENSOR_KEYS.filter(k => run.data[k]?.length).map(k => (
-        <SensorChart key={`${run.id}-${k}`} sensor={k} rows={run.data[k]!} fileBase={runName(run)} />
+      {run && full && (
+        <Overview key={run.id} run={run} full={full} view={view} setView={setView} hoverT={hoverT} />
+      )}
+      {run && full && SENSOR_KEYS.filter(k => run.data[k]?.length).map(k => (
+        <SensorChart key={`${run.id}-${k}`} sensor={k} rows={run.data[k]!} fileBase={runName(run)}
+          range={view ?? full} hoverT={hoverT} onHover={setHoverT} />
       ))}
     </div>
   )
 }
 
-function SensorChart({ sensor, rows, fileBase }: { sensor: SensorKey; rows: Row[]; fileBase: string }) {
+interface ChartProps {
+  sensor: SensorKey; rows: Row[]; fileBase: string
+  range: TimeRange; hoverT: number | null; onHover: (t: number | null) => void
+}
+
+function SensorChart({ sensor, rows, fileBase, range, hoverT, onHover }: ChartProps) {
   const spec = SENSORS[sensor]
   const series = [...spec.cols, ...('magnitude' in spec && spec.magnitude ? ['|v|'] : [])]
   const [hidden, setHidden] = useState<Set<string>>(() => new Set('hidden' in spec ? spec.hidden : []))
@@ -198,16 +213,15 @@ function SensorChart({ sensor, rows, fileBase }: { sensor: SensorKey; rows: Row[
   }, [])
 
   const n = rows.length
-  // Hovered row index (vertical cursor + values in the chips); null = show the latest row.
-  const [hover, setHover] = useState<number | null>(null)
-  useEffect(() => { drawChart(cvRef.current, rows, series, hidden, hover) }, [rows, n, series.length, hidden, width, hover]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Row under the shared cursor (null = show the latest row). Outside this sensor's data
+  // (e.g. GPS started later) there is no row, rather than a far-away one.
+  const tol = (range.t1 - range.t0) * 0.02
+  const hover = hoverT == null || !n || hoverT < rows[0][0]! - tol || hoverT > rows[n - 1][0]! + tol ? null : nearestRow(rows, hoverT)
+  useEffect(() => { drawChart(cvRef.current, rows, series, hidden, hover, range) }, [rows, n, series.length, hidden, width, hover, range.t0, range.t1]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!n) return
     const rect = e.currentTarget.getBoundingClientRect()
-    const { t0, t1 } = timeRange(rows)
-    const t = t0 + ((e.clientX - rect.left - PAD.l) / (rect.width - PAD.l - PAD.r)) * (t1 - t0)
-    setHover(t > rows[n - 1][0]! + (t1 - t0) * 0.02 ? null : nearestRow(rows, t))
+    onHover(range.t0 + ((e.clientX - rect.left - PAD.l) / (rect.width - PAD.l - PAD.r)) * (range.t1 - range.t0))
   }
 
   const last = rows[hover ?? n - 1]
@@ -242,8 +256,158 @@ function SensorChart({ sensor, rows, fileBase }: { sensor: SensorKey; rows: Row[
         <button type="button" onClick={downloadCsv} className="rounded border border-border px-2 py-0.5 text-xs">CSV</button>
       </div>
       <div>
-        <canvas ref={cvRef} className="h-44 w-full cursor-crosshair touch-none" onPointerMove={onPointerMove} onPointerLeave={() => setHover(null)} />
+        <canvas ref={cvRef} className="h-44 w-full cursor-crosshair touch-none" onPointerMove={onPointerMove} onPointerLeave={() => onHover(null)} />
       </div>
+    </div>
+  )
+}
+
+const DEG = 180 / Math.PI
+
+/**
+ * Curve for the overview strip: the tilt from horizontal, because that is what most phone
+ * experiments change over time. From orientation: acos(cos β · cos γ); else from acc_g:
+ * atan(|a_xy| / |a_z|) (only valid at rest); else the first sensor's |v| or first column.
+ */
+function overviewCurve(run: Run): { rows: Row[]; value: (r: Row) => number | null; label: string } | null {
+  const o = run.data.orient, a = run.data.acc_g
+  if (o?.length) return {
+    rows: o, label: 'Tilt (°)',
+    value: r => (r[2] == null || r[3] == null ? null : Math.acos(Math.cos(r[2] / DEG) * Math.cos(r[3] / DEG)) * DEG),
+  }
+  if (a?.length) return {
+    rows: a, label: 'Tilt (°)',
+    value: r => (r[1] == null || r[2] == null || r[3] == null ? null : Math.atan2(Math.hypot(r[1], r[2]), Math.abs(r[3])) * DEG),
+  }
+  const k = SENSOR_KEYS.find(x => run.data[x]?.length)
+  if (!k) return null
+  const spec: SensorSpec = SENSORS[k]
+  return { rows: run.data[k]!, label: spec.label, value: r => (spec.magnitude ? magnitude(r) : r[1]) }
+}
+
+const OV_H = 48
+const EDGE_PX = 6
+const MIN_SPAN_MS = 100
+
+/**
+ * Whole-run strip above the charts. Drag = select a span (all charts zoom to it); drag the
+ * selection's edges to resize, its middle to move; click outside it or double-click = whole run.
+ */
+function Overview({ run, full, view, setView, hoverT }: {
+  run: Run; full: TimeRange; view: TimeRange | null; setView: (v: TimeRange | null) => void; hoverT: number | null
+}) {
+  const cvRef = useRef<HTMLCanvasElement>(null)
+  const [width, setWidth] = useState(0)
+  const drag = useRef<{ mode: 'new' | 'a' | 'b' | 'move'; anchor: number; moved: boolean } | null>(null)
+  const curve = overviewCurve(run)
+  const n = curve?.rows.length ?? 0
+
+  useEffect(() => {
+    const cv = cvRef.current
+    if (!cv) return
+    const ro = new ResizeObserver(() => setWidth(cv.clientWidth))
+    ro.observe(cv)
+    return () => ro.disconnect()
+  }, [])
+
+  useEffect(() => {
+    const cv = cvRef.current
+    if (!cv || !curve) return
+    const w = cv.clientWidth, h = cv.clientHeight
+    if (!w || !h) return
+    const dpr = Math.min(window.devicePixelRatio || 1, 3)
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr) }
+    const ctx = cv.getContext('2d')
+    if (!ctx) return
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.clearRect(0, 0, w, h)
+    const fg = getComputedStyle(cv).color || '#888'
+    const X = (t: number) => PAD.l + ((t - full.t0) / (full.t1 - full.t0)) * (w - PAD.l - PAD.r)
+    let lo = Infinity, hi = -Infinity
+    for (const r of curve.rows) { const v = curve.value(r); if (v != null) { if (v < lo) lo = v; if (v > hi) hi = v } }
+    if (!Number.isFinite(lo)) return
+    if (hi - lo < 1e-6) { lo -= 1; hi += 1 }
+    const Y = (v: number) => h - 3 - ((v - lo) / (hi - lo)) * (h - 6)
+
+    ctx.strokeStyle = fg; ctx.globalAlpha = 0.25; ctx.strokeRect(PAD.l + 0.5, 0.5, w - PAD.l - PAD.r - 1, h - 1)
+    ctx.globalAlpha = 0.8; ctx.lineWidth = 1.2; ctx.beginPath()
+    let started = false
+    for (const r of curve.rows) {
+      const v = curve.value(r)
+      if (v == null) continue
+      if (!started) { ctx.moveTo(X(r[0]!), Y(v)); started = true } else ctx.lineTo(X(r[0]!), Y(v))
+    }
+    ctx.stroke()
+    ctx.globalAlpha = 0.7; ctx.fillStyle = fg; ctx.font = '11px system-ui, sans-serif'
+    ctx.textAlign = 'right'; ctx.textBaseline = 'top'; ctx.fillText(`${hi.toFixed(0)}`, PAD.l - 4, 0)
+    ctx.textBaseline = 'bottom'; ctx.fillText(`${lo.toFixed(0)}`, PAD.l - 4, h)
+    ctx.globalAlpha = 1
+
+    if (view) {
+      const xa = X(view.t0), xb = X(view.t1)
+      ctx.fillStyle = getComputedStyle(document.body).backgroundColor || '#fff'
+      ctx.globalAlpha = 0.65
+      ctx.fillRect(PAD.l, 0, xa - PAD.l, h); ctx.fillRect(xb, 0, w - PAD.r - xb, h)
+      ctx.globalAlpha = 1; ctx.strokeStyle = '#1971c2'; ctx.lineWidth = 2
+      ctx.beginPath(); ctx.moveTo(xa, 0); ctx.lineTo(xa, h); ctx.moveTo(xb, 0); ctx.lineTo(xb, h); ctx.stroke()
+    }
+    if (hoverT != null && hoverT >= full.t0 && hoverT <= full.t1) {
+      ctx.strokeStyle = fg; ctx.globalAlpha = 0.6; ctx.lineWidth = 1
+      ctx.beginPath(); ctx.moveTo(X(hoverT), 0); ctx.lineTo(X(hoverT), h); ctx.stroke(); ctx.globalAlpha = 1
+    }
+  }, [curve, n, full.t0, full.t1, view, hoverT, width])  
+
+  if (!curve) return null
+
+  const tAt = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    const t = full.t0 + ((e.clientX - rect.left - PAD.l) / (rect.width - PAD.l - PAD.r)) * (full.t1 - full.t0)
+    return Math.min(full.t1, Math.max(full.t0, t))
+  }
+  const pxPerMs = (e: React.PointerEvent<HTMLCanvasElement>) => (e.currentTarget.clientWidth - PAD.l - PAD.r) / (full.t1 - full.t0)
+
+  const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const t = tAt(e), edge = EDGE_PX / pxPerMs(e)
+    if (view && Math.abs(t - view.t0) < edge) drag.current = { mode: 'a', anchor: t, moved: false }
+    else if (view && Math.abs(t - view.t1) < edge) drag.current = { mode: 'b', anchor: t, moved: false }
+    else if (view && t > view.t0 && t < view.t1) drag.current = { mode: 'move', anchor: t, moved: false }
+    else drag.current = { mode: 'new', anchor: t, moved: false }
+  }
+  const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const d = drag.current
+    if (!d) return
+    const t = tAt(e)
+    if (!d.moved && Math.abs(t - d.anchor) * pxPerMs(e) < 3) return
+    d.moved = true
+    if (d.mode === 'new') setView({ t0: Math.min(d.anchor, t), t1: Math.max(Math.max(d.anchor, t), Math.min(d.anchor, t) + MIN_SPAN_MS) })
+    else if (d.mode === 'a' && view) setView({ t0: Math.min(t, view.t1 - MIN_SPAN_MS), t1: view.t1 })
+    else if (d.mode === 'b' && view) setView({ t0: view.t0, t1: Math.max(t, view.t0 + MIN_SPAN_MS) })
+    else if (d.mode === 'move' && view) {
+      const span = view.t1 - view.t0
+      const t0 = Math.min(full.t1 - span, Math.max(full.t0, view.t0 + t - d.anchor))
+      d.anchor = t
+      setView({ t0, t1: t0 + span })
+    }
+  }
+  const onUp = () => {
+    if (drag.current && !drag.current.moved && drag.current.mode === 'new') setView(null)
+    drag.current = null
+  }
+
+  return (
+    <div className="mt-4 border-t border-border pt-3 text-sm">
+      <div className="mb-1 flex items-center gap-3 text-xs text-muted-foreground">
+        <span>Overview: {curve.label} · drag to zoom</span>
+        {view && (
+          <>
+            <span className="font-mono tabular-nums">{(view.t0 / 1000).toFixed(2)}–{(view.t1 / 1000).toFixed(2)} s</span>
+            <button type="button" onClick={() => setView(null)} className="ml-auto rounded border border-border px-2 py-0.5 text-foreground">Reset zoom</button>
+          </>
+        )}
+      </div>
+      <canvas ref={cvRef} style={{ height: OV_H }} className="w-full cursor-ew-resize touch-none select-none"
+        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onDoubleClick={() => setView(null)} />
     </div>
   )
 }
@@ -259,10 +423,23 @@ function magnitude(r: Row | undefined): number | null {
  */
 const PAD = { l: 46, r: 8, t: 6, b: 20 }
 
-/** Shown time span: run start to last sample, at least 5 s. */
-function timeRange(rows: Row[]) {
-  const t0 = rows[0][0]!
-  return { t0, t1: Math.max(rows[rows.length - 1][0]!, t0 + 5000) }
+interface TimeRange { t0: number; t1: number }
+
+/** Whole run over all sensors: earliest to latest sample, at least 5 s. */
+function fullRange(run: Run): TimeRange | null {
+  let t0 = Infinity, t1 = -Infinity
+  for (const rows of Object.values(run.data)) {
+    if (!rows?.length) continue
+    t0 = Math.min(t0, rows[0][0]!); t1 = Math.max(t1, rows[rows.length - 1][0]!)
+  }
+  return Number.isFinite(t0) ? { t0, t1: Math.max(t1, t0 + 5000) } : null
+}
+
+/** First index with t >= x (rows sorted by t): binary search, O(log n). */
+function lowerBound(rows: Row[], x: number): number {
+  let lo = 0, hi = rows.length
+  while (lo < hi) { const m = (lo + hi) >> 1; if (rows[m][0]! < x) lo = m + 1; else hi = m }
+  return lo
 }
 
 /** Index of the row closest to t (rows sorted by t): binary search, O(log n). */
@@ -272,7 +449,7 @@ function nearestRow(rows: Row[], t: number): number {
   return lo > 0 && t - rows[lo - 1][0]! < rows[lo][0]! - t ? lo - 1 : lo
 }
 
-function drawChart(cv: HTMLCanvasElement | null, rows: Row[], series: string[], hidden: Set<string>, hover: number | null) {
+function drawChart(cv: HTMLCanvasElement | null, rows: Row[], series: string[], hidden: Set<string>, hover: number | null, range: TimeRange) {
   if (!cv) return
   const w = cv.clientWidth, h = cv.clientHeight
   if (!w || !h) return
@@ -286,14 +463,16 @@ function drawChart(cv: HTMLCanvasElement | null, rows: Row[], series: string[], 
 
   const value = (r: Row, si: number) => (series[si] === '|v|' ? magnitude(r) : r[si + 1])
   const visible = series.map((s, i) => i).filter(i => !hidden.has(series[i]))
+  // Only rows inside the shown span (+1 on each side so lines reach the edges); y fits to them.
+  const shown = rows.slice(Math.max(0, lowerBound(rows, range.t0) - 1), lowerBound(rows, range.t1) + 1)
   let lo = Infinity, hi = -Infinity
-  for (const r of rows) for (const i of visible) { const v = value(r, i); if (v != null) { if (v < lo) lo = v; if (v > hi) hi = v } }
+  for (const r of shown) for (const i of visible) { const v = value(r, i); if (v != null) { if (v < lo) lo = v; if (v > hi) hi = v } }
   if (!Number.isFinite(lo)) { lo = -1; hi = 1 }
   if (hi - lo < 1e-6) { lo -= 1; hi += 1 }
   const padV = (hi - lo) * 0.06; lo -= padV; hi += padV
 
   const pad = PAD
-  const { t0, t1 } = timeRange(rows)
+  const { t0, t1 } = range
   const X = (t: number) => pad.l + ((t - t0) / (t1 - t0)) * (w - pad.l - pad.r)
   const Y = (v: number) => h - pad.b - ((v - lo) / (hi - lo)) * (h - pad.t - pad.b)
   const fg = getComputedStyle(cv).color || '#888'
@@ -306,32 +485,35 @@ function drawChart(cv: HTMLCanvasElement | null, rows: Row[], series: string[], 
     ctx.beginPath(); ctx.moveTo(pad.l, Y(v)); ctx.lineTo(w - pad.r, Y(v)); ctx.stroke()
     ctx.globalAlpha = 0.7; ctx.fillText(fmtTick(v, step), pad.l - 4, Y(v))
   }
-  const span = (t1 - t0) / 1000, ts = niceStep(span / 6)
+  const ts = niceStep((t1 - t0) / 1000 / 6)
   ctx.textAlign = 'center'; ctx.textBaseline = 'top'
-  for (let s = 0; s <= span; s += ts) ctx.fillText(`${fmtTick(s, ts)} s`, X(t0 + s * 1000), h - pad.b + 4)
+  for (let s = Math.ceil(t0 / 1000 / ts) * ts; s <= t1 / 1000; s += ts) ctx.fillText(`${fmtTick(s, ts)} s`, X(s * 1000), h - pad.b + 4)
   ctx.globalAlpha = 1
+  ctx.save()
+  ctx.beginPath(); ctx.rect(pad.l, 0, w - pad.l - pad.r, h - pad.b); ctx.clip()
 
   const cols = Math.max(1, Math.floor(w - pad.l - pad.r))
   for (const si of visible) {
     ctx.strokeStyle = COLORS[si] ?? fg; ctx.lineWidth = 1.5; ctx.beginPath()
-    let started = false, bucket = -1, mn = 0, mx = 0
+    let started = false, bucket: number | null = null, mn = 0, mx = 0
     const flush = () => {
-      if (bucket < 0) return
+      if (bucket == null) return
       const x = pad.l + bucket
       if (!started) { ctx.moveTo(x, Y(mn)); started = true } else ctx.lineTo(x, Y(mn))
       if (mx !== mn) ctx.lineTo(x, Y(mx))
     }
-    for (const r of rows) {
+    for (const r of shown) {
       const v = value(r, si)
       if (v == null) continue
-      const b = Math.min(cols, Math.floor(X(r[0]!) - pad.l))
+      const b = Math.max(-1, Math.min(cols + 1, Math.floor(X(r[0]!) - pad.l)))
       if (b !== bucket) { flush(); bucket = b; mn = mx = v } else { if (v < mn) mn = v; if (v > mx) mx = v }
     }
     flush()
     ctx.stroke()
   }
+  ctx.restore()
 
-  if (hover != null && rows[hover]) {
+  if (hover != null && rows[hover] && rows[hover][0]! >= t0 && rows[hover][0]! <= t1) {
     const x = X(rows[hover][0]!)
     ctx.strokeStyle = fg; ctx.globalAlpha = 0.6; ctx.lineWidth = 1
     ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, h - pad.b); ctx.stroke()
