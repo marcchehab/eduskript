@@ -198,9 +198,19 @@ function SensorChart({ sensor, rows, fileBase }: { sensor: SensorKey; rows: Row[
   }, [])
 
   const n = rows.length
-  useEffect(() => { drawChart(cvRef.current, rows, series, hidden) }, [rows, n, series.length, hidden, width]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Hovered row index (vertical cursor + values in the chips); null = show the latest row.
+  const [hover, setHover] = useState<number | null>(null)
+  useEffect(() => { drawChart(cvRef.current, rows, series, hidden, hover) }, [rows, n, series.length, hidden, width, hover]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const last = rows[n - 1]
+  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!n) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const { t0, t1 } = timeRange(rows)
+    const t = t0 + ((e.clientX - rect.left - PAD.l) / (rect.width - PAD.l - PAD.r)) * (t1 - t0)
+    setHover(t > rows[n - 1][0]! + (t1 - t0) * 0.02 ? null : nearestRow(rows, t))
+  }
+
+  const last = rows[hover ?? n - 1]
   const toggle = (s: string) => setHidden(h => { const x = new Set(h); if (x.has(s)) x.delete(s); else x.add(s); return x })
 
   const downloadCsv = () => {
@@ -231,7 +241,9 @@ function SensorChart({ sensor, rows, fileBase }: { sensor: SensorKey; rows: Row[
         <span className="ml-auto text-xs text-muted-foreground">{n} rows</span>
         <button type="button" onClick={downloadCsv} className="rounded border border-border px-2 py-0.5 text-xs">CSV</button>
       </div>
-      <canvas ref={cvRef} className="h-44 w-full" />
+      <div>
+        <canvas ref={cvRef} className="h-44 w-full cursor-crosshair touch-none" onPointerMove={onPointerMove} onPointerLeave={() => setHover(null)} />
+      </div>
     </div>
   )
 }
@@ -245,7 +257,22 @@ function magnitude(r: Row | undefined): number | null {
  * Line chart of the visible series over t. Downsamples to min/max per pixel column, so spikes
  * stay visible: O(rows) per draw.
  */
-function drawChart(cv: HTMLCanvasElement | null, rows: Row[], series: string[], hidden: Set<string>) {
+const PAD = { l: 46, r: 8, t: 6, b: 20 }
+
+/** Shown time span: run start to last sample, at least 5 s. */
+function timeRange(rows: Row[]) {
+  const t0 = rows[0][0]!
+  return { t0, t1: Math.max(rows[rows.length - 1][0]!, t0 + 5000) }
+}
+
+/** Index of the row closest to t (rows sorted by t): binary search, O(log n). */
+function nearestRow(rows: Row[], t: number): number {
+  let lo = 0, hi = rows.length - 1
+  while (lo < hi) { const m = (lo + hi) >> 1; if (rows[m][0]! < t) lo = m + 1; else hi = m }
+  return lo > 0 && t - rows[lo - 1][0]! < rows[lo][0]! - t ? lo - 1 : lo
+}
+
+function drawChart(cv: HTMLCanvasElement | null, rows: Row[], series: string[], hidden: Set<string>, hover: number | null) {
   if (!cv) return
   const w = cv.clientWidth, h = cv.clientHeight
   if (!w || !h) return
@@ -265,8 +292,8 @@ function drawChart(cv: HTMLCanvasElement | null, rows: Row[], series: string[], 
   if (hi - lo < 1e-6) { lo -= 1; hi += 1 }
   const padV = (hi - lo) * 0.06; lo -= padV; hi += padV
 
-  const pad = { l: 46, r: 8, t: 6, b: 20 }
-  const t0 = rows[0][0]!, t1 = Math.max(rows[rows.length - 1][0]!, t0 + 5000)
+  const pad = PAD
+  const { t0, t1 } = timeRange(rows)
   const X = (t: number) => pad.l + ((t - t0) / (t1 - t0)) * (w - pad.l - pad.r)
   const Y = (v: number) => h - pad.b - ((v - lo) / (hi - lo)) * (h - pad.t - pad.b)
   const fg = getComputedStyle(cv).color || '#888'
@@ -302,6 +329,27 @@ function drawChart(cv: HTMLCanvasElement | null, rows: Row[], series: string[], 
     }
     flush()
     ctx.stroke()
+  }
+
+  if (hover != null && rows[hover]) {
+    const x = X(rows[hover][0]!)
+    ctx.strokeStyle = fg; ctx.globalAlpha = 0.6; ctx.lineWidth = 1
+    ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, h - pad.b); ctx.stroke()
+    ctx.globalAlpha = 1
+    // Time label on the axis, over the tick labels (background = page colour behind the canvas).
+    const label = `${(rows[hover][0]! / 1000).toFixed(3)} s`
+    ctx.font = '11px ui-monospace, monospace'
+    const lw = ctx.measureText(label).width + 8, lx = Math.min(Math.max(x - lw / 2, pad.l), w - pad.r - lw)
+    ctx.fillStyle = getComputedStyle(document.body).backgroundColor || '#fff'
+    ctx.fillRect(lx, h - pad.b + 1, lw, pad.b - 1)
+    ctx.fillStyle = fg; ctx.textAlign = 'left'; ctx.textBaseline = 'top'
+    ctx.fillText(label, lx + 4, h - pad.b + 4)
+    for (const si of visible) {
+      const v = value(rows[hover], si)
+      if (v == null) continue
+      ctx.fillStyle = COLORS[si] ?? fg
+      ctx.beginPath(); ctx.arc(x, Y(v), 3, 0, Math.PI * 2); ctx.fill()
+    }
   }
 }
 
