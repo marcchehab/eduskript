@@ -1,12 +1,16 @@
 /**
- * MCP tool: upload_asset — upload a file to a skript's file storage.
+ * MCP tool: upload_asset — store a TEXT file the model writes itself (SVG, CSV,
+ * .py, .json, …) in a skript's file storage.
  *
- * Requires content:write scope. Content arrives base64-encoded in the JSON
- * tool call, decoded and passed to the same `saveFile()` used by the
- * dashboard's multipart upload route (src/app/api/upload/route.ts) — same
- * dedup/hash/S3 path. Base64 inflates payload size ~33%, and MCP tool calls
- * aren't suited to raw byte streams, so this caps well below the 500MB
- * presigned-upload limit; anything bigger should go through the dashboard.
+ * Requires content:write scope. Content arrives as plain UTF-8 in `text` and is
+ * passed to the same `saveFile()` used by the dashboard's multipart upload route
+ * (src/app/api/upload/route.ts) — same dedup/hash/S3 path.
+ *
+ * Binary files are refused here on purpose: until 2026-12-03 this tool took
+ * base64, and a model re-typing base64 of a file on disk corrupted it (a 5.5 KB
+ * PNG arrived as 3.5 KB of garbage). Files on disk go through
+ * create_asset_upload_url (presigned PUT, bytes never pass through the model)
+ * + confirm_asset_upload.
  */
 
 import { z } from 'zod'
@@ -15,17 +19,27 @@ import { prisma } from '@/lib/prisma'
 import { saveFile, sanitizeFilename, validateFile } from '@/lib/file-storage'
 import { PermissionDeniedError, NotFoundError, ValidationError, ConflictError } from '@/lib/services/pages'
 
-// Base64 payload cap. Raw bytes are ~3/4 of this after decoding.
-const MAX_BASE64_SIZE = 8 * 1024 * 1024 // 8MB base64 (~6MB decoded)
+const MAX_TEXT_BYTES = 8 * 1024 * 1024 // 8MB UTF-8
+
+// Extensions accepted as text. Anything else must use the presigned flow.
+const TEXT_EXTENSIONS = new Set([
+  'svg', 'csv', 'tsv', 'txt', 'md', 'json', 'excalidraw', 'py', 'js', 'ts', 'html', 'css',
+  'sql', 'tex', 'xml', 'yml', 'yaml',
+])
+
+function extensionOf(filename: string): string {
+  const dot = filename.lastIndexOf('.')
+  return dot === -1 ? '' : filename.slice(dot + 1).toLowerCase()
+}
 
 export const uploadAssetConfig = {
   title: 'Upload asset',
   description:
-    "Upload a file (image, CSV, etc.) to a skript's file storage, so it can be referenced from page markdown (e.g. `![](name.png)`) or a code editor's `assets=\"name.csv\"` attribute. Content must be base64-encoded; capped at 8MB base64 (~6MB decoded) — for larger files, direct the teacher to the dashboard's upload UI instead. The caller must be a direct author on the skript.",
+    "Store a TEXT file you write yourself (SVG, CSV, TSV, TXT, MD, JSON, .excalidraw, .py, .js, .html, .css, .sql, .tex, XML, YAML) in a skript's file storage, so page markdown (e.g. `![](diagram.svg)`) or a code editor's `assets=\"data.csv\"` can reference it. Content is plain UTF-8 in `text`, max 8MB. Binary files (images, PDF, video, .db) and any file that already exists on disk: use create_asset_upload_url + confirm_asset_upload instead — never re-type file bytes. The caller must be a direct author on the skript.",
   inputSchema: {
     skriptId: z.string().min(1).describe('Skript ID to upload the file into.'),
-    filename: z.string().min(1).describe('Filename including extension, e.g. "diagram.png".'),
-    contentBase64: z.string().min(1).describe('File content, base64-encoded.'),
+    filename: z.string().min(1).describe('Filename including a text extension, e.g. "diagram.svg" or "data.csv".'),
+    text: z.string().min(1).describe('File content as plain UTF-8 text.'),
     parentId: z
       .string()
       .optional()
@@ -40,7 +54,7 @@ export const uploadAssetConfig = {
 export async function uploadAsset(args: {
   skriptId: string
   filename: string
-  contentBase64: string
+  text: string
   parentId?: string
   overwrite?: boolean
 }) {
@@ -48,9 +62,15 @@ export async function uploadAsset(args: {
   const ctx = getMcpContext()
   console.log(`[mcp:upload_asset] userId=${ctx.userId} skriptId=${args.skriptId} client=${ctx.clientName}`)
 
-  if (args.contentBase64.length > MAX_BASE64_SIZE) {
+  if (!TEXT_EXTENSIONS.has(extensionOf(args.filename))) {
     throw new ValidationError(
-      `File too large for MCP upload. Maximum base64 payload is ${MAX_BASE64_SIZE / 1048576}MB. Use the dashboard upload UI for larger files.`
+      `upload_asset only stores text files (${[...TEXT_EXTENSIONS].join(', ')}). For "${args.filename}" use create_asset_upload_url + confirm_asset_upload.`
+    )
+  }
+  const buffer = Buffer.from(args.text, 'utf8')
+  if (buffer.length > MAX_TEXT_BYTES) {
+    throw new ValidationError(
+      `File too large for upload_asset (max ${MAX_TEXT_BYTES / 1048576}MB). Use create_asset_upload_url + confirm_asset_upload.`
     )
   }
 
@@ -69,12 +89,6 @@ export async function uploadAsset(args: {
   }
 
   const sanitizedFilename = sanitizeFilename(args.filename)
-  let buffer: Buffer
-  try {
-    buffer = Buffer.from(args.contentBase64, 'base64')
-  } catch {
-    throw new ValidationError('contentBase64 is not valid base64')
-  }
 
   const validation = validateFile(sanitizedFilename, buffer.length)
   if (!validation.valid) {

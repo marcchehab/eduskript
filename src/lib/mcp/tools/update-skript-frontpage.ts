@@ -12,18 +12,20 @@
 
 import { z } from 'zod'
 import { getMcpContext, requireScope } from '@/lib/mcp/context'
-import { upsertSkriptFrontPageForUser } from '@/lib/services/skript-frontpages'
+import { getSkriptFrontPageForUser, upsertSkriptFrontPageForUser } from '@/lib/services/skript-frontpages'
+import { applyEdits, editsSchema, requireOneOf, type TextEdit } from '@/lib/mcp/apply-edits'
 
 export const updateSkriptFrontpageConfig = {
   title: 'Update skript frontpage',
   description:
-    "Upsert the FrontPage attached to a skript. At least one of {content, isPublished} must be provided. Content changes auto-create a new FrontPageVersion. Caller must be a direct skript author. **Before rewriting content, call `get_eduskript_context` once** for the markdown syntax reference.",
+    "Upsert the FrontPage attached to a skript. At least one of {content, edits, isPublished} must be provided; `edits` (exact-string replacements) is preferred over `content` for small changes. Content changes auto-create a new FrontPageVersion. Caller must be a direct skript author. **Before rewriting content, call `get_eduskript_context` once** for the markdown syntax reference.",
   inputSchema: {
     skriptId: z.string().min(1),
     content: z
       .string()
       .optional()
-      .describe('Full markdown content. Replaces existing content.'),
+      .describe('Full markdown content. Replaces existing content. Omit when using `edits`.'),
+    edits: editsSchema,
     isPublished: z.boolean().optional(),
   },
 }
@@ -31,11 +33,17 @@ export const updateSkriptFrontpageConfig = {
 export async function updateSkriptFrontpage(args: {
   skriptId: string
   content?: string
+  edits?: TextEdit[]
   isPublished?: boolean
 }) {
   requireScope('content:write')
   const ctx = getMcpContext()
-  const { skriptId, ...patch } = args
+  requireOneOf(args.content, args.edits, 'content')
+  const { skriptId, edits, ...patch } = args
+  if (edits) {
+    const current = await getSkriptFrontPageForUser(ctx.userId, skriptId)
+    patch.content = applyEdits(current?.content ?? '', edits)
+  }
   const { frontPage, contentChanged } = await upsertSkriptFrontPageForUser(
     ctx.userId,
     skriptId,

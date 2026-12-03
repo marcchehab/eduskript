@@ -14,17 +14,20 @@
 
 import { z } from 'zod'
 import { getMcpContext, requireScope } from '@/lib/mcp/context'
-import { updatePageForUser } from '@/lib/services/pages'
+import { getPageForUser, updatePageForUser, ValidationError } from '@/lib/services/pages'
+import { applyEdits, editsSchema, requireOneOf, type TextEdit } from '@/lib/mcp/apply-edits'
 
 export const updatePageContentConfig = {
   title: 'Update page content',
   description:
-    "Replace the full markdown body of an Eduskript page. Each call creates a new PageVersion (recoverable via `list_page_versions` + `restore_page_version`). Caller must have edit permission. **Empty content is treated as a destructive wipe**: when the page already has content, a call with `content: \"\"` is rejected unless `confirm_destructive=true`. **Before rewriting page content, call `get_eduskript_context` once per session** — it returns the markdown syntax reference (callouts, interactive code editors, math, etc.) and the teacher's personal preferences.",
+    "Change the markdown body of an Eduskript page: either `content` (full replacement) or `edits` (exact-string replacements, preferred for small changes to long pages). Each call creates a new PageVersion (recoverable via `list_page_versions` + `restore_page_version`). Caller must have edit permission. **Empty content is treated as a destructive wipe**: when the page already has content, a call with `content: \"\"` is rejected unless `confirm_destructive=true`. **Before rewriting page content, call `get_eduskript_context` once per session** — it returns the markdown syntax reference (callouts, interactive code editors, math, etc.) and the teacher's personal preferences.",
   inputSchema: {
     pageId: z.string().min(1).describe('Page ID to update.'),
     content: z
       .string()
-      .describe('Full markdown content. Replaces the previous content entirely.'),
+      .optional()
+      .describe('Full markdown content. Replaces the previous content entirely. Omit when using `edits`.'),
+    edits: editsSchema,
     confirm_destructive: z
       .boolean()
       .optional()
@@ -36,16 +39,25 @@ export const updatePageContentConfig = {
 
 export async function updatePageContent(args: {
   pageId: string
-  content: string
+  content?: string
+  edits?: TextEdit[]
   confirm_destructive?: boolean
 }) {
   requireScope('content:write')
   const ctx = getMcpContext()
+  requireOneOf(args.content, args.edits, 'content')
+
+  let content = args.content
+  if (args.edits) {
+    const current = await getPageForUser(ctx.userId, args.pageId)
+    content = applyEdits(current.content ?? '', args.edits)
+  }
+  if (content === undefined) throw new ValidationError('Pass `content` or `edits`.')
 
   const updated = await updatePageForUser(
     ctx.userId,
     args.pageId,
-    { content: args.content },
+    { content },
     {
       editSource: 'mcp',
       editClient: ctx.clientName,

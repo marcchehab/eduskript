@@ -14,12 +14,13 @@
 
 import { z } from 'zod'
 import { getMcpContext, requireScope } from '@/lib/mcp/context'
-import { upsertSiteFrontPageForUser } from '@/lib/services/site-frontpages'
+import { getSiteFrontPageForUser, upsertSiteFrontPageForUser } from '@/lib/services/site-frontpages'
+import { applyEdits, editsSchema, requireOneOf, type TextEdit } from '@/lib/mcp/apply-edits'
 
 export const updateSiteFrontpageConfig = {
   title: 'Update site frontpage',
   description:
-    "Upsert the FrontPage (landing page) of a Site. With NO organizationId, edits the authenticated teacher's OWN landing page (shown under their pageSlug); with organizationId, edits that organization's landing page (caller must be org owner/admin). At least one of {content, isPublished} must be provided. Content changes auto-create a new FrontPageVersion. **Before rewriting content, call `get_eduskript_context` once** for the markdown syntax reference.",
+    "Upsert the FrontPage (landing page) of a Site. With NO organizationId, edits the authenticated teacher's OWN landing page (shown under their pageSlug); with organizationId, edits that organization's landing page (caller must be org owner/admin). At least one of {content, edits, isPublished} must be provided; `edits` (exact-string replacements) is preferred over `content` for small changes. Content changes auto-create a new FrontPageVersion. **Before rewriting content, call `get_eduskript_context` once** for the markdown syntax reference.",
   inputSchema: {
     organizationId: z
       .string()
@@ -38,7 +39,8 @@ export const updateSiteFrontpageConfig = {
     content: z
       .string()
       .optional()
-      .describe('Full markdown content. Replaces existing content.'),
+      .describe('Full markdown content. Replaces existing content. Omit when using `edits`.'),
+    edits: editsSchema,
     isPublished: z.boolean().optional(),
   },
 }
@@ -47,11 +49,17 @@ export async function updateSiteFrontpage(args: {
   organizationId?: string
   siteId?: string
   content?: string
+  edits?: TextEdit[]
   isPublished?: boolean
 }) {
   requireScope('content:write')
   const ctx = getMcpContext()
-  const { organizationId, siteId, ...patch } = args
+  requireOneOf(args.content, args.edits, 'content')
+  const { organizationId, siteId, edits, ...patch } = args
+  if (edits) {
+    const current = await getSiteFrontPageForUser(ctx.userId, { organizationId, siteId })
+    patch.content = applyEdits(current?.content ?? '', edits)
+  }
   const { frontPage, contentChanged } = await upsertSiteFrontPageForUser(
     ctx.userId,
     { organizationId, siteId },
