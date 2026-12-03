@@ -21,22 +21,23 @@ export function ReturnedExamSummary() {
     (event) => { if (event.pageId === pageId) window.location.reload() },
   )
   if (mode !== 'review' || grade === null) return null
+  // The grade sits left, next to the title: the fixed
+  // font-size controls (font-size-controls.tsx, ZoomPill) covered the right-aligned
+  // grade at ~1280px widths.
   return (
     <div className="mx-auto max-w-4xl px-6 lg:px-8 pt-4">
-      <div className="flex items-center justify-between gap-4 rounded-lg border bg-card p-4">
-        <div className="flex items-center gap-3">
-          <Award className="w-6 h-6 text-primary" />
-          <div>
-            <div className="font-medium">Your work has been returned</div>
-            <div className="text-sm text-muted-foreground">
-              Scores per question are shown below.
-            </div>
-          </div>
-        </div>
-        <div className="text-right">
+      <div className="flex items-center gap-4 rounded-lg border bg-card p-4">
+        <Award className="w-6 h-6 shrink-0 text-primary" />
+        <div className="shrink-0">
           <div className="text-3xl font-bold tabular-nums leading-none">{fmt(grade)}</div>
           <div className="text-xs text-muted-foreground">
             {fmt(totalEarned ?? 0)} / {fmt(totalMax ?? 0)} pts
+          </div>
+        </div>
+        <div className="min-w-0 border-l pl-4">
+          <div className="font-medium">Your work has been returned</div>
+          <div className="text-sm text-muted-foreground">
+            Scores per question are shown below.
           </div>
         </div>
       </div>

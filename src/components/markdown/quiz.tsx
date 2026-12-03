@@ -618,9 +618,20 @@ function QuestionInner({
   // but say it was overridden instead of showing its stale points; the grade
   // badge underneath shows the teacher's points.
   const autoCheckOverridden = mode === 'review' && gradeReview?.overridden === true
+  // With an override, the card's colour and Correct/Partially/Incorrect label
+  // follow the teacher's points (0 = incorrect, full = correct, else partial),
+  // not the stale auto-check result. null = no override, use the auto-check.
+  const overrideRatio =
+    autoCheckOverridden && gradeReview
+      ? (gradeReview.max > 0 ? gradeReview.earned / gradeReview.max : 0)
+      : null
   // "Partially correct" only when the shown percentage is above 0 — a result
   // that rounds to 0% reads "Incorrect".
-  const textPartial = textResult != null && Math.round(textResult.ratio * 100) > 0
+  const textExact = overrideRatio != null ? overrideRatio >= 1 : !!textResult?.exact
+  const textPartial = overrideRatio != null
+    ? overrideRatio > 0 && overrideRatio < 1
+    : textResult != null && Math.round(textResult.ratio * 100) > 0
+  const sliderVerdict = overrideRatio ?? sliderRatio ?? 0
 
   // The author's target, formatted for the reveal line in the slider panel.
   const sliderTarget: string | null = !sliderCheck
@@ -720,32 +731,30 @@ function QuestionInner({
       <div
         className={cn(
           'rounded-lg border p-3 text-sm',
-          autoCheckOverridden
-            ? 'border-border bg-muted/40'
-            : sliderRatio >= 1
+          sliderVerdict >= 1
             ? 'border-green-500/40 bg-green-500/10'
-            : sliderRatio > 0
+            : sliderVerdict > 0
               ? 'border-amber-500/40 bg-amber-500/10'
               : 'border-red-500/40 bg-red-500/10'
         )}
       >
         <div className="flex items-center gap-1.5 font-medium">
-          {sliderRatio >= 1 ? (
+          {sliderVerdict >= 1 ? (
             <>
               <Check className="w-4 h-4 text-green-500" />
               <span className="text-green-600 dark:text-green-400">Correct</span>
             </>
           ) : (
             <>
-              <X className={cn('w-4 h-4', sliderRatio > 0 ? 'text-amber-500' : 'text-red-500')} />
+              <X className={cn('w-4 h-4', sliderVerdict > 0 ? 'text-amber-500' : 'text-red-500')} />
               <span
                 className={
-                  sliderRatio > 0
+                  sliderVerdict > 0
                     ? 'text-amber-600 dark:text-amber-400'
                     : 'text-red-600 dark:text-red-400'
                 }
               >
-                {sliderRatio > 0 ? 'Partially correct' : 'Incorrect'}
+                {sliderVerdict > 0 ? 'Partially correct' : 'Incorrect'}
               </span>
             </>
           )}
@@ -951,17 +960,15 @@ function QuestionInner({
             <div
               className={cn(
                 'rounded-lg border p-3 text-sm',
-                autoCheckOverridden
-                  ? 'border-border bg-muted/40'
-                  : textResult.exact
-                    ? 'border-green-500/40 bg-green-500/10'
-                    : textPartial
-                      ? 'border-amber-500/40 bg-amber-500/10'
-                      : 'border-red-500/40 bg-red-500/10'
+                textExact
+                  ? 'border-green-500/40 bg-green-500/10'
+                  : textPartial
+                    ? 'border-amber-500/40 bg-amber-500/10'
+                    : 'border-red-500/40 bg-red-500/10'
               )}
             >
               <div className="flex items-center gap-1.5 font-medium">
-                {textResult.exact ? (
+                {textExact ? (
                   <>
                     <Check className="w-4 h-4 text-green-500" />
                     <span className="text-green-600 dark:text-green-400">Correct</span>
@@ -1191,11 +1198,9 @@ function QuestionInner({
             <div
               className={cn(
                 'flex items-center gap-1.5 rounded-lg border p-3 text-sm font-medium',
-                autoCheckOverridden
-                  ? 'border-border bg-muted/40'
-                  : matchRes.ratio >= 1
-                    ? 'border-green-500/40 bg-green-500/10 text-green-600 dark:text-green-400'
-                    : matchRes.correct > 0
+                (overrideRatio ?? matchRes.ratio) >= 1
+                  ? 'border-green-500/40 bg-green-500/10 text-green-600 dark:text-green-400'
+                  : (overrideRatio != null ? overrideRatio > 0 : matchRes.correct > 0)
                       ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400'
                       : 'border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400'
               )}
