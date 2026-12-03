@@ -62,7 +62,7 @@ export function rehypeSourceLine(lineMap?: number[]) {
       'excali', // <excali src>: keys print-preview layout edits (print-edits.ts)
       'pagebreak', // "Page break ×" in the print preview
       'spacer', // <spacer> writing area
-      'ai-feedback', // keys the editor's "Provide solution" gizmo
+      'ai-feedback', 'assess', // key the editor's "Provide solution" gizmo
       'leaderboard', 'plugin', // key the editor's list gizmo
       'eduvideo', // Video embeds
       'muxvideo', // Legacy name of eduvideo

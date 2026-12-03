@@ -44,6 +44,9 @@ export interface ComponentReview {
    *  the grade UI edit it in place and detect AI scores made against an older one. */
   rubric: ComponentRubric | null
   answerPayload: unknown
+  /** `<assess>` only, teacher only: the section's <solution> blocks
+   *  (review route). Absent otherwise. */
+  solutions?: { title: string | null; markdown: string; hidden: boolean }[]
 }
 
 export interface ComponentRubric {

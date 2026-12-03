@@ -2,7 +2,7 @@
 
 Code-Editoren, die Schülerinnen und Schüler bearbeiten und **im Browser ausführen** können — keine Installation, kein Server, kein «bitte zuerst Python installieren». Python und JavaScript laufen beide clientseitig; SQL läuft gegen SQLite-Datenbanken pro Schüler (im nächsten Kapitel behandelt); HTML wird in einem sandboxed Live-Vorschau-iframe gerendert.
 
-Diese Seite behandelt auch die drei Wege, Schülerarbeiten zu **bewerten**: `python-check` (Bestanden/Nicht-bestanden-Assertions auf Code, mit Punkten), Freitext-Auto-Check (Punktevergabe mit Teilpunkten für eine vorhergesagte Ausgabe) und `<ai-feedback>` (KI-Feedback zu Code, Freitext oder Stiftstrichen auf einem Plot oder Diagramm). «Bewertung» meint hier Punkte — die Note 1–6, die ein Schüler am Ende erhält, ist eine separate, von der Lehrperson gesetzte Note.
+Diese Seite behandelt auch die drei Wege, Schülerarbeiten zu **bewerten**: `python-check` (Bestanden/Nicht-bestanden-Assertions auf Code, mit Punkten), Freitext-Auto-Check (Punktevergabe mit Teilpunkten für eine vorhergesagte Ausgabe) und `<assess>` (Stiftstriche oder ein Foto als Antwort zu einem Abschnitt, von dir bewertet, optional mit KI-Feedback und Punktevorschlag). «Bewertung» meint hier Punkte — die Note 1–6, die ein Schüler am Ende erhält, ist eine separate, von der Lehrperson gesetzte Note.
 
 ---
 
@@ -438,32 +438,55 @@ Das ist ein anderer Mechanismus als `python-check`: `python-check` führt den *C
 
 ---
 
-## Offene Antworten bewerten: ai-feedback
+## Offene Antworten bewerten: assess
 
-Für Arbeiten ohne eine einzige richtige Antwort zum Vergleichen — Freitext-Erklärungen, offener Code, ein handgezeichnetes Diagramm — sendet `<ai-feedback>` die Arbeit des Schülers an ein Vision-Modell und liefert Feedback statt einer Punktzahl:
+Für Arbeiten ohne eine einzige richtige Antwort zum Vergleichen — eine Herleitung von Hand, ein handgezeichnetes Diagramm, eine Erklärung in eigenen Worten — setzt du `<assess>` unter die Aufgabe. Es steht für die Antwort zu seinem h2-Abschnitt: was der Schüler mit dem Stift auf die Seite schreibt oder zeichnet, oder ein Foto bzw. einen Screenshot, den er anhängt.
 
 ```html
-<ai-feedback prompt="Prüfe, ob die Erklärung des Schülers Parameter und Argument korrekt unterscheidet. Benenne die konkrete Verwechslung, falls nicht." label="Meine Antwort prüfen" />
+<assess points="4" />
+<assess ai prompt="Prüfe, ob die Erklärung Parameter und Argument korrekt unterscheidet. Benenne die konkrete Verwechslung, falls nicht." label="Meine Antwort prüfen" />
+<assess points="4" ai prompt="..." />
 ```
 
-- `prompt` (erforderlich) — deine Anweisungen an die KI, z.B. worauf sie achten und wie streng sie sein soll
-- `solution` — optional; deine Musterlösung, mit der die KI die Arbeit des Schülers vergleicht. Entweder der Name einer Excalidraw-Zeichnung (wie bei `<excali src="...">`) oder eine Bilddatei aus dem Skript. Sie wird auf dem Server geladen und nie auf der Seite angezeigt.
-- `id` — optional; mehrere `<ai-feedback>`-Tags auf einer Seite werden ihren Prompts nach Position zugeordnet, wenn weggelassen
-- `label` — der Button-Text für Schüler (Standard ist ein generisches «Check»)
+- `points="4"` — du bewertest den Abschnitt von Hand. Auf einer Assessment-Seite werden die Striche des Schülers im Abschnitt bei der Abgabe als Antwort gespeichert. Beim Bewerten siehst du seine Striche auf der Seite, das angehängte Bild, die `<solution>`-Blöcke des Abschnitts und ein Punktefeld.
+- `ai` — Schüler bekommen einen Button für KI-Feedback: Ihre Striche oberhalb des Tags (bis zur vorangehenden h1/h2) gehen als Bild an ein Vision-Modell, zusammen mit diesem Markdown und deinem `prompt`. Nichts unterhalb des Tags wird gesendet, eine Beispielantwort kann also direkt danach stehen.
+- `points` und `ai` zusammen — die KI schlägt zusätzlich Punkte vor. Du siehst sie als «AI» im Punktefeld und kannst sie übernehmen oder überschreiben.
+- Ohne `ai` gibt es keinen KI-Button. Schüler können trotzdem ein Foto (Arbeit auf Papier) anhängen oder einen Screenshot einfügen.
 
-Eine Zeichenaufgabe mit Musterlösung: Die Schüler zeichnen mit dem Stift auf die Aufgaben-Zeichnung, die KI vergleicht ihre Striche mit der Lösungs-Zeichnung.
+Das Bild, das ein Schüler sendet oder anhängt, wird als seine Antwort gespeichert, auch wenn die KI nicht antwortet.
+
+Attribute:
+
+- `points` — Maximalpunkte; macht den Abschnitt bewertbar
+- `ai` — Button für KI-Feedback
+- `prompt` — deine Anweisungen an die KI, z.B. worauf sie achten und wie streng sie sein soll
+- `id` — optional; mehrere Tags auf einer Seite werden ihren Prompts und gespeicherten Antworten nach Position zugeordnet, wenn weggelassen. Setze eine, wenn du später, nachdem Schüler angefangen haben, weitere Tags darüber einfügen könntest.
+- `label` — der Text des KI-Buttons (Standard «Get AI feedback»)
+- `solution` — veraltet: Name einer versteckten Referenz-Zeichnung oder eines Bilds; besser ist ein `<solution hidden>`-Block
+
+`<ai-feedback …>` funktioniert weiterhin: Es ist dasselbe wie `<assess ai …>`.
+
+### Musterlösung
+
+Schreibe deine Lösung in einen `<solution>`-Block neben dem Tag; die Lösung selbst bekommt keine `points`. Die KI vergleicht die Arbeit des Schülers damit, und du siehst sie beim Bewerten neben der Antwort. Eine normale `<solution>` ist eine Box, die Schüler öffnen können (auf Assessment-Seiten für Schüler versteckt), die KI darf sie also verraten. `<solution hidden>` sieht kein Schüler; nur die KI und du bekommen sie, und die KI verrät sie nicht.
+
+Eine Zeichenaufgabe: Die Schüler zeichnen mit dem Stift auf die Aufgaben-Zeichnung, die KI vergleicht ihre Striche mit der Lösungs-Zeichnung.
 
 ```html
 <excali src="schiefe-ebene-aufgabe" />
 
-<ai-feedback solution="schiefe-ebene-loesung" prompt="Prüfe, welche Kräfte eingezeichnet sind und in welche Richtung sie zeigen. Benenne fehlende oder falsche Kräfte, zeichne die Lösung nicht vor." />
+<assess points="3" ai prompt="Prüfe, welche Kräfte eingezeichnet sind und in welche Richtung sie zeigen. Benenne fehlende oder falsche Kräfte, zeichne die Lösung nicht vor." />
+
+<solution hidden>
+
+<excali src="schiefe-ebene-loesung" />
+
+</solution>
 ```
 
-Die Lösungsdatei erscheint nicht auf der Seite, liegt aber im öffentlichen Dateispeicher des Skripts — gut genug für Übungen, nicht um eine Prüfungslösung geheim zu halten.
+Die Lösungs-Zeichnung erscheint nicht auf der Seite, liegt aber im öffentlichen Dateispeicher des Skripts — gut genug für Übungen, nicht um eine Prüfungslösung geheim zu halten.
 
-Was gesendet wird: die Stiftstriche des Schülers im umgebenden h1/h2/h3-Abschnitt, als Bild gerendert, plus das Markdown dieses Abschnitts — so kann das Modell einen Plot, ein Moleküldiagramm oder den Code eines Editors zusammen mit allem darüber Gezeichneten sehen. Das Einfügen eines Screenshots (Hover-Box, `Ctrl+V`) funktioniert als alternative Eingabe, z.B. für Arbeiten ausserhalb von Eduskript.
-
-Funktioniert ohne Login, mit Ratenbegrenzung pro Benutzer oder IP-Adresse. Anders als `python-check` und predict-output erzeugt dies keine numerische Punktzahl — es ist Feedback, das einem Schüler vor der Abgabe helfen soll, keine Benotung.
+KI-Feedback funktioniert ohne Login, mit Ratenbegrenzung pro Benutzer oder IP-Adresse. Einen Screenshot einfügen (Hover-Box, `Ctrl+V`) oder ein Foto aufnehmen geht als alternative Eingabe, z.B. für Arbeiten ausserhalb von Eduskript.
 
 ---
 
@@ -488,4 +511,6 @@ Funktioniert ohne Login, mit Ratenbegrenzung pro Benutzer oder IP-Adresse. Ander
 | Turtle-Zeichnung prüfen | `assert turtle_solution_matches(solution), "..."` |
 | Vorhergesagte Ausgabe bewerten | `<question type="text" points="2">` + ` ```expected `-Block |
 | Mehrere Versuche bei einer Vorhersage | `<question type="text" attempts="3">` |
-| KI-Feedback zu offenen Arbeiten | `<ai-feedback prompt="..." label="..." />` |
+| Handschriftliche Arbeit in einem Abschnitt bewerten | `<assess points="4" />` |
+| KI-Feedback zu offenen Arbeiten | `<assess ai prompt="..." label="..." />` (Alias `<ai-feedback>`) |
+| KI-Feedback mit Punktevorschlag | `<assess points="4" ai prompt="..." />` |

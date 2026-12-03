@@ -1,7 +1,26 @@
 'use client'
 
 /**
- * <ai-feedback> — student-triggered AI feedback on handwritten/annotated work.
+ * <assess> / <ai-feedback> — the answer to an h2 section's exercise
+ * (handwriting/drawings on the page, or a photo/screenshot), with optional
+ * student-triggered AI feedback. `<ai-feedback …>` = `<assess ai …>`
+ * (markdown-components.tsx passes `ai`). Without `ai` there is no AI button;
+ * students can still attach a photo/screenshot, and their strokes are the
+ * answer.
+ *
+ * Answer = the saved record (see Persistence). It is written when the student
+ * sends an image (before the AI answers, so it survives an AI failure), when
+ * they attach one without AI, and on hand-in: hand-in-button.tsx dispatches
+ * `eduskript:assess-capture`, and every tag renders its section's strokes to
+ * an image and saves it — unless the record holds an attached photo/screenshot
+ * (imageSource 'upload'), which then stays the answer. No strokes = nothing
+ * saved on hand-in.
+ *
+ * Grading (`<assess points>`, scoring/components.ts kind 'assess'): in the
+ * teacher's grade view this shows the student's saved image + AI feedback
+ * (answerPayload), the section's <solution> blocks (review route) and the
+ * ScoreBadge; the student's strokes are also on the page (annotation layer).
+ * The AI's suggested points are stored server-side (api/ai/feedback).
  *
  * Three input paths:
  * 1. Button: collects the student's own annotation strokes (and content
@@ -18,12 +37,12 @@
  * solution (solution="...") from page content; the client only sends pageId,
  * feedbackId and the image, and never receives the prompt or solution attrs.
  *
- * Persistence: the last successful feedback (text + a small JPEG thumbnail of
- * what was sent) is saved per tag via useSyncedUserData under
+ * Persistence: the answer image (a small JPEG thumbnail) and the last
+ * successful feedback text are saved per tag via useSyncedUserData under
  * `ai-feedback-<id>` (or `ai-feedback-idx<n>` by DOM order when the tag has no
- * id), so it survives a reload and syncs like other student data. Only a
- * completed answer is saved; an aborted/failed request keeps the previous one.
- * Index-keyed records drift if the teacher inserts another <ai-feedback> above.
+ * id), so it survives a reload and syncs like other student data. A failed
+ * request keeps the new image with empty feedback.
+ * Index-keyed records drift if the teacher inserts another tag above.
  *
  * Collapse: the header of a received feedback toggles its body. The state is
  * stored in the same record (`collapsed`), so it survives a reload; a new
@@ -43,12 +62,12 @@
  * @see src/lib/ai/feedback-context.ts
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
-import { Sparkles, Loader2, AlertCircle, ClipboardPaste, Camera, ChevronRight } from 'lucide-react'
+import { Sparkles, Loader2, AlertCircle, ClipboardPaste, Camera, ChevronRight, ImageIcon } from 'lucide-react'
 import { PrintFallback } from '@/components/print/print-fallback'
 import { userDataService, useSyncedUserData } from '@/lib/userdata'
 import type { AIFeedbackData, AnnotationData } from '@/lib/userdata/types'
@@ -63,11 +82,17 @@ import { feedbackText, type FeedbackMark } from '@/lib/ai/feedback-marks'
 import { AIFeedbackMarks } from './ai-feedback-marks'
 import { reportScore } from '@/lib/plugin-share'
 import { findSectionElement, readLegacySectionIds } from '@/lib/annotations/reposition-strokes'
+import { currentSiteId } from '@/lib/site-scope-client'
+import { useComponentReview } from '@/contexts/exam-review-context'
+import { ScoreBadge } from '@/components/exam/score-badge'
+import { ASSESS_CAPTURE_EVENT, type AssessCaptureDetail } from '@/lib/assess-capture'
 
 interface AIFeedbackProps {
   pageId?: string
   feedbackId?: string
   label?: string
+  /** AI button + feedback (`<assess ai>`, `<ai-feedback>`). Default true. */
+  ai?: boolean
 }
 
 /** Cap pasted screenshots to this edge length (px) before upload. */
@@ -133,7 +158,7 @@ async function makeThumbnail(dataUrl: string): Promise<string | null> {
 
 type Status = 'idle' | 'preparing' | 'streaming'
 
-export function AIFeedback({ pageId, feedbackId, label }: AIFeedbackProps) {
+export function AIFeedback({ pageId, feedbackId, label, ai = true }: AIFeedbackProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   // Paste is armed while the paste box is hovered OR focused (two flags, so
   // leaving with the mouse doesn't disarm a focused box).
@@ -181,6 +206,15 @@ export function AIFeedback({ pageId, feedbackId, label }: AIFeedbackProps) {
     storageKey ?? 'ai-feedback',
     null
   )
+  // Exam review: 'grade' = a teacher viewing a student (show THAT student's
+  // record, no controls); 'review' = the student's returned work (own record,
+  // no controls). `review` is null unless the tag is gradable (points).
+  const { active: reviewActive, mode: reviewMode, review } = useComponentReview(storageKey ?? '')
+  const grading = reviewActive && reviewMode === 'grade'
+  const readOnly = reviewActive
+  const record = grading ? ((review?.answerPayload as AIFeedbackData | null) ?? null) : saved
+  const savedRef = useRef(saved)
+  useEffect(() => { savedRef.current = saved })
 
   // The "nothing written" error goes stale once the student draws; the
   // annotation layer announces every stroke change. Listens for the whole
@@ -198,27 +232,40 @@ export function AIFeedback({ pageId, feedbackId, label }: AIFeedbackProps) {
 
   // Live request wins; otherwise fall back to the persisted last feedback.
   const showLive = busy || !!feedback
-  const shownFeedback = showLive ? feedback : saved?.feedback ?? ''
-  const shownImage = showLive ? sentImage : saved?.image ?? null
+  const shownFeedback = showLive ? feedback : record?.feedback ?? ''
+  const shownImage = showLive ? sentImage : record?.image ?? null
   // The answer ends in a ```marks block of quotes (feedback-marks.ts); it is
   // hidden here. The text streams as usual; the located marks arrive as a
   // separate event about 1 s after it.
   const shownText = feedbackText(shownFeedback, status !== 'streaming')
-  const marks = (showLive ? liveMarks : saved?.marks) ?? []
-  const collapsed = !busy && (collapsedOverride ?? saved?.collapsed ?? false)
+  const marks = (showLive ? liveMarks : record?.marks) ?? []
+  const collapsed = !busy && (collapsedOverride ?? (grading ? false : saved?.collapsed) ?? false)
 
   const toggleCollapsed = () => {
     const next = !collapsed
     setCollapsedOverride(next)
     // Persist only onto an existing record; a failed write keeps the local state.
-    if (saved) {
+    if (saved && !grading) {
       saveFeedback({ ...saved, collapsed: next }).catch((err) =>
         console.warn('[ai-feedback] could not save collapsed state:', err)
       )
     }
   }
 
-  const sendImage = async (image: string) => {
+  /** Save `image` as the answer (thumbnail), with no feedback yet. Returns the thumbnail. */
+  const saveAnswerImage = async (image: string, imageSource: 'strokes' | 'upload'): Promise<string | null> => {
+    if (!storageKey || !pageId) return null
+    try {
+      const thumb = await makeThumbnail(image)
+      await saveFeedback({ feedback: '', image: thumb, marks: [], savedAt: Date.now(), imageSource }, { immediate: true })
+      return thumb
+    } catch (saveErr) {
+      console.warn('[ai-feedback] could not save the answer image:', saveErr)
+      return null
+    }
+  }
+
+  const sendImage = async (image: string, imageSource: 'strokes' | 'upload') => {
     if (!pageId) {
       setError('AI feedback needs a saved page context.')
       return
@@ -230,6 +277,8 @@ export function AIFeedback({ pageId, feedbackId, label }: AIFeedbackProps) {
     setCollapsedOverride(false)
     setSentImage(image)
     setStatus('streaming')
+    // The answer is kept even if the AI fails below.
+    const thumb = await saveAnswerImage(image, imageSource)
 
     // Which <ai-feedback> tag on the page is this? DOM order matches source
     // order, so the server can pick the right prompt/section without the
@@ -242,7 +291,8 @@ export function AIFeedback({ pageId, feedbackId, label }: AIFeedbackProps) {
       const response = await fetch('/api/ai/feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pageId, feedbackId, feedbackIndex, image }),
+        // siteId: where an assessment's AI score is stored (route.ts).
+        body: JSON.stringify({ pageId, feedbackId, feedbackIndex, image, siteId: currentSiteId() }),
       })
       if (!response.ok) {
         const data = await response.json().catch(() => null)
@@ -292,9 +342,8 @@ export function AIFeedback({ pageId, feedbackId, label }: AIFeedbackProps) {
         setError('The AI returned no feedback. Please try again.')
       } else if (storageKey && pageId) {
         try {
-          const thumb = await makeThumbnail(image)
           await saveFeedback(
-            { feedback: feedbackText(accumulated, true), image: thumb, marks: located, savedAt: Date.now() },
+            { feedback: feedbackText(accumulated, true), image: thumb, marks: located, savedAt: Date.now(), imageSource },
             { immediate: true }
           )
         } catch (saveErr) {
@@ -320,119 +369,165 @@ export function AIFeedback({ pageId, feedbackId, label }: AIFeedbackProps) {
     setError(null)
     setStatus('preparing')
     try {
-      const paperEl = document.getElementById('paper')
-      const hostEl = containerRef.current
-      if (!paperEl || !hostEl) {
+      const png = await captureSection()
+      if (png === undefined) {
         setError('Could not locate the page content.')
         return
       }
-
-      const paperRect = paperEl.getBoundingClientRect()
-      // Strokes are stored in unscaled layout px; divide client coords by the
-      // current zoom/pan scale to compare against them (see POSITIONING.md).
-      const scale = paperRect.width / paperEl.offsetWidth || 1
-      const toPaperY = (clientY: number) => (clientY - paperRect.top) / scale
-
-      // Capture bounds: previous h1/h2 (or paper top) → top of this component.
-      // Nothing below the component is included, so an example answer or the
-      // next exercise placed after the button stays out. Must stay in step with
-      // HEADING_RE + the tag-line cutoff in src/lib/ai/feedback-context.ts,
-      // which scopes the markdown sent alongside this image — if the two
-      // disagree, the model is shown strokes from one range and text from
-      // another.
-      const componentTop = toPaperY(hostEl.getBoundingClientRect().top)
-      let yTop = 0
-      const yBottom = componentTop
-      for (const el of paperEl.querySelectorAll('[data-section-id^="h1-"], [data-section-id^="h2-"]')) {
-        const top = toPaperY(el.getBoundingClientRect().top)
-        if (top <= componentTop && top > yTop) yTop = top
-      }
-
-      // The annotation layer autosaves 2s after the last stroke; without this
-      // flush a student who writes and clicks immediately reads a stale record
-      // and gets the misleading "nothing written here yet" error.
-      // @see src/components/annotations/annotation-layer.tsx (eduskript:flush-annotations)
-      const flush: { waitFor: Promise<void>[] } = { waitFor: [] }
-      window.dispatchEvent(new CustomEvent('eduskript:flush-annotations', { detail: flush }))
-      await Promise.allSettled(flush.waitFor)
-
-      const record = await userDataService.get<AnnotationData>(pageId, 'annotations')
-      const strokes = parseStrokes(record?.data?.canvasData)
-
-      const included: RenderableStroke[] = []
-      const legacySectionIds = readLegacySectionIds(paperEl)
-      for (const stroke of strokes) {
-        if (stroke.mode !== 'draw' || stroke.points.length < 2) continue
-        // Current or legacy (pre-2026-11-19) section id.
-        const sectionEl = stroke.sectionId
-          ? findSectionElement(stroke.sectionId, paperEl, legacySectionIds)
-          : null
-        // Orphaned sections render at stored coords (annotation-svg-layer
-        // fallback), so shift 0 matches what the student sees.
-        const yShift = sectionEl
-          ? toPaperY(sectionEl.getBoundingClientRect().top) - (stroke.sectionOffsetY ?? 0)
-          : 0
-        let sum = 0
-        for (const p of stroke.points) sum += p.y
-        const liveAvgY = sum / stroke.points.length + yShift
-        if (liveAvgY >= yTop && liveAvgY < yBottom) {
-          included.push({
-            points: stroke.points,
-            mode: stroke.mode,
-            // Theme ink: the capture is drawn on white (light paper), so
-            // ink is black there, also when the student sees it white.
-            color: stroke.color === 'currentColor' ? '#000000' : stroke.color,
-            width: stroke.width,
-            tool: stroke.tool,
-            yShift,
-          })
-        }
-      }
-
-      // Composite images (content images, excalidraw SVGs) that sit in the
-      // section, so drawing ON an image needs no screenshot. Live rects from
-      // the same instant as the stroke shifts keep both aligned.
-      const toPaperX = (clientX: number) => (clientX - paperRect.left) / scale
-      const imageCandidates: Array<{ src: string; x: number; y: number; w: number; h: number }> = []
-      for (const el of paperEl.querySelectorAll('img')) {
-        if (el.closest('[data-ai-feedback]')) continue // thumbnails of any ai-feedback block
-        const r = el.getBoundingClientRect()
-        const w = r.width / scale
-        const h = r.height / scale
-        if (w < MIN_IMAGE_EDGE || h < MIN_IMAGE_EDGE) continue // hidden or icon-sized
-        const centerY = toPaperY(r.top) + h / 2
-        if (centerY < yTop || centerY >= yBottom) continue
-        // The capture is drawn on white, so use the light variant of themed
-        // images (plot/molecule/excalidraw render a -light and a -dark <img>;
-        // in dark mode only the dark one has a size).
-        const darkClass = [...el.classList].find((c) => /^(plot|molecule|excalidraw)-dark$/.test(c))
-        const light = darkClass
-          ? el.parentElement?.querySelector<HTMLImageElement>(`img.${darkClass.replace(/-dark$/, '-light')}`)
-          : null
-        const src = light ? light.currentSrc || light.src : el.currentSrc || el.src
-        imageCandidates.push({ src, x: toPaperX(r.left), y: toPaperY(r.top), w, h })
-      }
-      const images: RenderableImage[] = []
-      for (const cand of imageCandidates) {
-        const source = await loadCorsSafeImage(cand.src)
-        if (source) {
-          images.push({ source, x: cand.x, y: cand.y, w: cand.w, h: cand.h })
-        } else {
-          console.warn('[ai-feedback] skipping non-CORS image in capture:', cand.src)
-        }
-      }
-
-      const png = renderStrokesToPng(included, images)
       if (!png) {
         setError(
           'Nothing written in this section yet. Write your solution on the page first, or paste a screenshot into the box instead.'
         )
         return
       }
-      await sendImage(png.dataUrl)
+      await sendImage(png, 'strokes')
     } finally {
       setStatus((s) => (s === 'preparing' ? 'idle' : s))
     }
+  }
+
+  /**
+   * The student's strokes and images between the previous h1/h2 and this
+   * component, rendered to a PNG data URL. null = nothing drawn; undefined =
+   * no page/paper element (or no pageId).
+   */
+  const captureSection = async (): Promise<string | null | undefined> => {
+    const paperEl = document.getElementById('paper')
+    const hostEl = containerRef.current
+    if (!paperEl || !hostEl || !pageId) return undefined
+
+    const paperRect = paperEl.getBoundingClientRect()
+    // Strokes are stored in unscaled layout px; divide client coords by the
+    // current zoom/pan scale to compare against them (see POSITIONING.md).
+    const scale = paperRect.width / paperEl.offsetWidth || 1
+    const toPaperY = (clientY: number) => (clientY - paperRect.top) / scale
+
+    // Capture bounds: previous h1/h2 (or paper top) → top of this component.
+    // Nothing below the component is included, so an example answer or the
+    // next exercise placed after the button stays out. Must stay in step with
+    // HEADING_RE + the tag-line cutoff in src/lib/ai/feedback-context.ts,
+    // which scopes the markdown sent alongside this image — if the two
+    // disagree, the model is shown strokes from one range and text from
+    // another.
+    const componentTop = toPaperY(hostEl.getBoundingClientRect().top)
+    let yTop = 0
+    const yBottom = componentTop
+    for (const el of paperEl.querySelectorAll('[data-section-id^="h1-"], [data-section-id^="h2-"]')) {
+      const top = toPaperY(el.getBoundingClientRect().top)
+      if (top <= componentTop && top > yTop) yTop = top
+    }
+
+    // The annotation layer autosaves 2s after the last stroke; without this
+    // flush a student who writes and clicks immediately reads a stale record
+    // and gets the misleading "nothing written here yet" error.
+    // @see src/components/annotations/annotation-layer.tsx (eduskript:flush-annotations)
+    const flush: { waitFor: Promise<void>[] } = { waitFor: [] }
+    window.dispatchEvent(new CustomEvent('eduskript:flush-annotations', { detail: flush }))
+    await Promise.allSettled(flush.waitFor)
+
+    const record = await userDataService.get<AnnotationData>(pageId, 'annotations')
+    const strokes = parseStrokes(record?.data?.canvasData)
+
+    const included: RenderableStroke[] = []
+    const legacySectionIds = readLegacySectionIds(paperEl)
+    for (const stroke of strokes) {
+      if (stroke.mode !== 'draw' || stroke.points.length < 2) continue
+      // Current or legacy (pre-2026-11-19) section id.
+      const sectionEl = stroke.sectionId
+        ? findSectionElement(stroke.sectionId, paperEl, legacySectionIds)
+        : null
+      // Orphaned sections render at stored coords (annotation-svg-layer
+      // fallback), so shift 0 matches what the student sees.
+      const yShift = sectionEl
+        ? toPaperY(sectionEl.getBoundingClientRect().top) - (stroke.sectionOffsetY ?? 0)
+        : 0
+      let sum = 0
+      for (const p of stroke.points) sum += p.y
+      const liveAvgY = sum / stroke.points.length + yShift
+      if (liveAvgY >= yTop && liveAvgY < yBottom) {
+        included.push({
+          points: stroke.points,
+          mode: stroke.mode,
+          // Theme ink: the capture is drawn on white (light paper), so
+          // ink is black there, also when the student sees it white.
+          color: stroke.color === 'currentColor' ? '#000000' : stroke.color,
+          width: stroke.width,
+          tool: stroke.tool,
+          yShift,
+        })
+      }
+    }
+
+    // Composite images (content images, excalidraw SVGs) that sit in the
+    // section, so drawing ON an image needs no screenshot. Live rects from
+    // the same instant as the stroke shifts keep both aligned.
+    const toPaperX = (clientX: number) => (clientX - paperRect.left) / scale
+    const imageCandidates: Array<{ src: string; x: number; y: number; w: number; h: number }> = []
+    for (const el of paperEl.querySelectorAll('img')) {
+      if (el.closest('[data-ai-feedback]')) continue // thumbnails of any ai-feedback block
+      const r = el.getBoundingClientRect()
+      const w = r.width / scale
+      const h = r.height / scale
+      if (w < MIN_IMAGE_EDGE || h < MIN_IMAGE_EDGE) continue // hidden or icon-sized
+      const centerY = toPaperY(r.top) + h / 2
+      if (centerY < yTop || centerY >= yBottom) continue
+      // The capture is drawn on white, so use the light variant of themed
+      // images (plot/molecule/excalidraw render a -light and a -dark <img>;
+      // in dark mode only the dark one has a size).
+      const darkClass = [...el.classList].find((c) => /^(plot|molecule|excalidraw)-dark$/.test(c))
+      const light = darkClass
+        ? el.parentElement?.querySelector<HTMLImageElement>(`img.${darkClass.replace(/-dark$/, '-light')}`)
+        : null
+      const src = light ? light.currentSrc || light.src : el.currentSrc || el.src
+      imageCandidates.push({ src, x: toPaperX(r.left), y: toPaperY(r.top), w, h })
+    }
+    const images: RenderableImage[] = []
+    for (const cand of imageCandidates) {
+      const source = await loadCorsSafeImage(cand.src)
+      if (source) {
+        images.push({ source, x: cand.x, y: cand.y, w: cand.w, h: cand.h })
+      } else {
+        console.warn('[ai-feedback] skipping non-CORS image in capture:', cand.src)
+      }
+    }
+
+    // null without strokes: images alone are not an answer.
+    return renderStrokesToPng(included, images)?.dataUrl ?? null
+  }
+
+  // Hand-in: save this section's strokes as the answer (see header). Bound
+  // once; calls the latest render's capture through a ref (same reason as
+  // pasteRef below).
+  const handInCaptureRef = useRef<() => Promise<void>>(async () => {})
+  useEffect(() => {
+    handInCaptureRef.current = async () => {
+      if (!storageKey || !pageId) return
+      if (savedRef.current?.imageSource === 'upload') return
+      const png = await captureSection()
+      if (png) await saveAnswerImage(png, 'strokes')
+    }
+  })
+  useEffect(() => {
+    const onCapture = (e: Event) => {
+      const detail = (e as CustomEvent<AssessCaptureDetail>).detail
+      const job = handInCaptureRef.current().catch((err) => console.warn('[ai-feedback] hand-in capture failed:', err))
+      detail?.waitFor?.push(job)
+    }
+    window.addEventListener(ASSESS_CAPTURE_EVENT, onCapture)
+    return () => window.removeEventListener(ASSESS_CAPTURE_EVENT, onCapture)
+  }, [])
+
+  /** No-AI path: an attached photo/screenshot becomes the answer as is. */
+  const attachImage = async (image: string) => {
+    if (!storageKey || !pageId) {
+      setError('Attaching needs a saved page context.')
+      return
+    }
+    setError(null)
+    setFeedback('')
+    setSentImage(null)
+    setCollapsedOverride(false)
+    if (!(await saveAnswerImage(image, 'upload'))) setError('Could not save the image. Please try again.')
   }
 
   /**
@@ -482,7 +577,8 @@ export function AIFeedback({ pageId, feedbackId, label }: AIFeedbackProps) {
       // photo came to 7.3M chars, over the route's 6M cap); JPEG then.
       let dataUrl = canvas.toDataURL('image/png')
       if (dataUrl.length > MAX_PNG_CHARS) dataUrl = canvas.toDataURL('image/jpeg', 0.85)
-      await sendImage(dataUrl)
+      if (ai) await sendImage(dataUrl, 'upload')
+      else await attachImage(dataUrl)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not read the image')
     }
@@ -522,19 +618,34 @@ export function AIFeedback({ pageId, feedbackId, label }: AIFeedbackProps) {
     return () => document.removeEventListener('paste', onPaste, true)
   }, [])
 
+  const hasFeedback = !!shownFeedback || status === 'streaming'
+  const solutions = grading ? review?.solutions ?? [] : []
+
   // The wrapper with data-ai-feedback renders in print too, so the DOM index
   // (request routing, storage key, QR link) is the same in both modes.
   return (
     <div ref={containerRef} data-ai-feedback={feedbackId || true}>
     {/* Prints nothing: the printout's page QR code links here (print-page-qr.tsx). */}
-    <PrintFallback label="AI feedback" empty>
+    <PrintFallback label={ai ? 'AI feedback' : 'Answer'} empty>
     <div className="my-6 not-prose">
-      {linked && (
+      {grading && review && (
+        <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          Student&apos;s answer{record ? '' : ': nothing attached (strokes, if any, are on the page above)'}
+        </p>
+      )}
+      {linked && !readOnly && (
         <p className="mb-2 flex items-center gap-2 text-sm font-medium text-primary">
           <Camera className="h-4 w-4" /> Take a picture of your solution on paper:
         </p>
       )}
+      {!ai && !readOnly && (
+        <p className="mb-2 text-sm text-muted-foreground">
+          Write your answer in this section with the pen, or attach a photo or screenshot.
+        </p>
+      )}
+      {!readOnly && (
       <div className="flex flex-wrap items-stretch gap-3">
+        {ai && (
         <button
           type="button"
           onClick={handleFeedbackClick}
@@ -548,11 +659,12 @@ export function AIFeedback({ pageId, feedbackId, label }: AIFeedbackProps) {
           )}
           {label || 'Get AI feedback'}
         </button>
+        )}
 
         <div
           tabIndex={0}
           role="button"
-          aria-label="Paste a screenshot for AI feedback"
+          aria-label={ai ? 'Paste a screenshot for AI feedback' : 'Paste a screenshot of your answer'}
           onMouseEnter={() => { pasteHoverRef.current = true }}
           onMouseLeave={() => { pasteHoverRef.current = false }}
           onFocus={() => { pasteFocusRef.current = true }}
@@ -560,18 +672,18 @@ export function AIFeedback({ pageId, feedbackId, label }: AIFeedbackProps) {
           className="inline-flex items-center gap-2 rounded-md border border-dashed border-muted-foreground/40 px-4 py-2 text-sm text-muted-foreground hover:border-muted-foreground hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
         >
           <ClipboardPaste className="h-4 w-4" />
-          …or paste a screenshot
+          {ai ? '…or paste a screenshot' : 'Paste a screenshot (Ctrl+V)'}
         </div>
 
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
           disabled={busy}
-          aria-label="Take a picture for AI feedback"
+          aria-label={ai ? 'Take a picture for AI feedback' : 'Take a picture of your answer'}
           className={`inline-flex items-center gap-2 rounded-md border px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50 ${linked ? 'border-primary bg-primary/10 font-medium text-primary ring-2 ring-primary/40' : 'border-dashed border-muted-foreground/40 text-muted-foreground hover:border-muted-foreground hover:text-foreground'}`}
         >
           <Camera className="h-4 w-4" />
-          …or take a picture
+          {ai ? '…or take a picture' : 'Take a picture'}
         </button>
         {/* capture="environment" opens the rear camera on phones/tablets; on
             desktop it falls back to the file picker (webcam via the OS). */}
@@ -588,6 +700,7 @@ export function AIFeedback({ pageId, feedbackId, label }: AIFeedbackProps) {
           }}
         />
       </div>
+      )}
 
       {error && (
         <div className="mt-3 flex items-start gap-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -596,7 +709,7 @@ export function AIFeedback({ pageId, feedbackId, label }: AIFeedbackProps) {
         </div>
       )}
 
-      {(shownFeedback || status === 'streaming') && (
+      {(hasFeedback || shownImage) && (
         <div className="mt-3 rounded-md border border-border bg-muted/30 p-4">
           <button
             type="button"
@@ -606,8 +719,8 @@ export function AIFeedback({ pageId, feedbackId, label }: AIFeedbackProps) {
             className="flex w-full items-center gap-2 text-left text-sm font-medium text-muted-foreground hover:text-foreground disabled:hover:text-muted-foreground"
           >
             <ChevronRight className={`h-4 w-4 transition-transform ${collapsed ? '' : 'rotate-90'}`} />
-            <Sparkles className="h-4 w-4" />
-            AI feedback
+            {hasFeedback ? <Sparkles className="h-4 w-4" /> : <ImageIcon className="h-4 w-4" />}
+            {hasFeedback ? 'AI feedback' : grading ? 'Attached answer' : 'Your answer'}
             {status === 'streaming' && <Loader2 className="h-3 w-3 animate-spin" />}
           </button>
           {!collapsed && (
@@ -615,11 +728,13 @@ export function AIFeedback({ pageId, feedbackId, label }: AIFeedbackProps) {
               {/* What was actually sent, so misreadings are visible, with the
                   AI's marks on top */}
               {shownImage && <AIFeedbackMarks image={shownImage} marks={marks} />}
+              {hasFeedback && (
               <div className="prose prose-sm dark:prose-invert max-w-none">
                 <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
                   {shownText}
                 </ReactMarkdown>
               </div>
+              )}
               {continuing && (
                 <p className="mt-2 text-sm italic text-muted-foreground">
                   Phew, overheated a little… grabbing more grey matter! (We AIs call it &ldquo;tokens&rdquo;.)
@@ -630,8 +745,31 @@ export function AIFeedback({ pageId, feedbackId, label }: AIFeedbackProps) {
         </div>
       )}
 
+      {/* Grade view: the section's reference solutions, as markdown text.
+          Images inside them (<excali>, ![](file)) are not rendered here;
+          visible solutions are also on the page above. */}
+      {solutions.map((sol, i) => (
+        <SolutionPreview key={i} title={sol.title} hidden={sol.hidden}>{sol.markdown}</SolutionPreview>
+      ))}
+
+      <ScoreBadge componentId={storageKey ?? ''} />
     </div>
     </PrintFallback>
+    </div>
+  )
+}
+
+function SolutionPreview({ title, hidden, children }: { title: string | null; hidden: boolean; children: string }): ReactNode {
+  return (
+    <div className="mt-3 rounded-md border border-emerald-500/40 bg-emerald-50/40 p-4 dark:bg-emerald-950/20">
+      <p className="mb-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+        {title || 'Solution'}{hidden ? ' (hidden from students)' : ''}
+      </p>
+      <div className="prose prose-sm dark:prose-invert max-w-none">
+        <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
+          {children}
+        </ReactMarkdown>
+      </div>
     </div>
   )
 }

@@ -2,7 +2,7 @@
 
 Code editors students can edit and **run in the browser** — no installation, no server, no "please install Python first." Python and JavaScript both run client-side; SQL runs against per-student SQLite databases (covered in the next chapter); HTML renders into a sandboxed live-preview iframe.
 
-This page also covers the three ways to **score** student work: `python-check` (pass/fail assertions on code, with points), free-text auto-check (partial-credit grading of a predicted output), and `<ai-feedback>` (AI feedback on code, free text, or pen strokes drawn on a plot or diagram). "Score" here means points — the 1-6 mark a student ultimately gets is a separate, teacher-set grade.
+This page also covers the three ways to **score** student work: `python-check` (pass/fail assertions on code, with points), free-text auto-check (partial-credit grading of a predicted output), and `<assess>` (pen strokes or a photo as the answer to a section, graded by you, optionally with AI feedback and suggested points). "Score" here means points — the 1-6 mark a student ultimately gets is a separate, teacher-set grade.
 
 ---
 
@@ -438,32 +438,55 @@ This is a different mechanism from `python-check`: `python-check` runs the stude
 
 ---
 
-## Scoring open-ended answers: ai-feedback
+## Scoring open-ended answers: assess
 
-For work that has no single correct answer to diff against — free-text explanations, open code, a hand-drawn diagram — `<ai-feedback>` sends the student's work to a vision model and returns feedback, instead of a score:
+For work that has no single correct answer to diff against — a derivation written by hand, a hand-drawn diagram, a free-text explanation — put `<assess>` after the exercise. It stands for the answer to its h2 section: what the student writes or draws on the page with the pen, or a photo or screenshot they attach.
 
 ```html
-<ai-feedback prompt="Check whether the student's explanation correctly distinguishes a parameter from an argument. Point out the specific confusion if not." label="Check my answer" />
+<assess points="4" />
+<assess ai prompt="Check whether the explanation correctly distinguishes a parameter from an argument. Point out the specific confusion if not." label="Check my answer" />
+<assess points="4" ai prompt="..." />
 ```
 
-- `prompt` (required) — your instructions to the AI, e.g. what to look for and how strict to be
-- `solution` — optional; your reference solution, which the AI compares the student's work against. Either the name of an Excalidraw drawing (as in `<excali src="...">`) or an image file from the skript. It's loaded on the server and never shown on the page.
-- `id` — optional; several `<ai-feedback>` tags on one page map to their prompts by position if omitted
-- `label` — the button text shown to students (default is a generic "Check")
+- `points="4"` — the section is graded by hand. On an assessment page the student's strokes in the section are saved as the answer when they hand in. When you grade, you see their strokes on the page, the attached image, the section's `<solution>` blocks and a score field.
+- `ai` — students get a button for AI feedback: their strokes above the tag (back to the previous h1/h2) are sent to a vision model as an image, together with that markdown and your `prompt`. Nothing below the tag is sent, so an example answer can go right after it.
+- `points` and `ai` together — the AI also suggests points. You see them as "AI" in the score field and can keep or override them.
+- Without `ai` there is no AI button. Students can still attach a photo (work on paper) or paste a screenshot.
 
-A drawing task with a reference solution: students draw on the task drawing with the pen, the AI compares their strokes with the solution drawing.
+The image a student sends or attaches is saved as their answer, also when the AI does not respond.
+
+Attributes:
+
+- `points` — max points; makes the section gradable
+- `ai` — AI feedback button
+- `prompt` — your instructions to the AI, e.g. what to look for and how strict to be
+- `id` — optional; several tags on one page map to their prompts and stored answers by position if omitted. Set one if you might insert another tag above it after students have started.
+- `label` — the AI button text (default "Get AI feedback")
+- `solution` — legacy: name of a hidden reference drawing/image; prefer a `<solution hidden>` block
+
+`<ai-feedback …>` still works: it is the same as `<assess ai …>`.
+
+### Reference solution
+
+Put your solution in a `<solution>` block next to the tag; the solution itself takes no `points`. The AI compares the student's work against it, and you see it next to the answer when grading. A normal `<solution>` is a box students can open (hidden for students on assessment pages), so the AI may reveal it. `<solution hidden>` is shown to no student; only the AI and you get it, and the AI won't reveal it.
+
+A drawing task: students draw on the task drawing with the pen, the AI compares their strokes with the solution drawing.
 
 ```html
 <excali src="inclined-plane-task" />
 
-<ai-feedback solution="inclined-plane-solution" prompt="Check which forces are drawn and their directions. Name missing or wrong forces, don't draw the solution for them." />
+<assess points="3" ai prompt="Check which forces are drawn and their directions. Name missing or wrong forces, don't draw the solution for them." />
+
+<solution hidden>
+
+<excali src="inclined-plane-solution" />
+
+</solution>
 ```
 
-The solution file is kept off the page but still sits in the skript's public file storage — good enough for practice, not for keeping an exam answer secret.
+The solution drawing is kept off the page but still sits in the skript's public file storage — good enough for practice, not for keeping an exam answer secret.
 
-What gets sent: the student's pen strokes and images above the tag, back to the previous h1/h2 heading, rendered to an image, plus that markdown — nothing below the tag, so an example answer can go right after it — so it can see a plot, a molecule diagram, or an editor's code alongside anything drawn on top of it. Pasting a screenshot (hover box, `Ctrl+V`) works as an alternative input, e.g. for work done outside Eduskript.
-
-Works without a login, rate-limited per user or IP address. Unlike `python-check` and predict-output, this doesn't produce a numeric score — it's feedback, meant to help a student before they submit, not a grade.
+AI feedback works without a login, rate-limited per user or IP address. Pasting a screenshot (hover box, `Ctrl+V`) or taking a picture works as an alternative input, e.g. for work done outside Eduskript.
 
 ---
 
@@ -488,4 +511,6 @@ Works without a login, rate-limited per user or IP address. Unlike `python-check
 | Turtle drawing check | `assert turtle_solution_matches(solution), "..."` |
 | Score a predicted output | `<question type="text" points="2">` + ` ```expected ` block |
 | Several tries at a prediction | `<question type="text" attempts="3">` |
-| AI feedback on open-ended work | `<ai-feedback prompt="..." label="..." />` |
+| Grade handwritten work in a section | `<assess points="4" />` |
+| AI feedback on open-ended work | `<assess ai prompt="..." label="..." />` (alias `<ai-feedback>`) |
+| AI feedback + suggested points | `<assess points="4" ai prompt="..." />` |

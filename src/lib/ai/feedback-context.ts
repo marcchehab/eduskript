@@ -1,5 +1,10 @@
 /**
- * Extracts the context for an <ai-feedback> request from raw page markdown.
+ * Extracts the context for an <ai-feedback> / <assess> request from raw page
+ * markdown. `<ai-feedback …>` is an alias of `<assess ai …>`: both count as
+ * the same kind of tag here, in one source order (the client's DOM index and
+ * the gradable componentId `ai-feedback-idx<n>` use that order too). An
+ * `<assess>` without `ai` is still a tag (it keeps the order) but `ai` is
+ * false, so the route refuses to call the model for it.
  *
  * Scope: everything ABOVE the <ai-feedback> tag, back to the nearest
  * preceding h1/h2 heading (inclusive) or page start. Nothing below the tag is
@@ -36,6 +41,14 @@
 import { isTeacherSolutionAttrs, stripTeacherContent } from '@/lib/teacher-content'
 
 export interface FeedbackContext {
+  /** False for `<assess>` without `ai`: no model call allowed. */
+  ai: boolean
+  /**
+   * The tag's componentId, the key of the student's record and of its score:
+   * `ai-feedback-<id>`, else `ai-feedback-idx<n>` (n = position among all
+   * assess/ai-feedback tags outside fences). Same scheme as ai-feedback.tsx.
+   */
+  componentId: string
   /** Teacher prompt from the tag's prompt="..." attribute, if any. */
   prompt: string | null
   /**
@@ -102,15 +115,19 @@ function fencedLines(lines: string[]): boolean[] {
   return inFence
 }
 
+/** Opening of either tag name. */
+export const ASSESS_TAG_START_RE = /<(?:ai-feedback|assess)\b/i
+
 /**
- * Collect all ai-feedback opening tags (text + start line), in source order.
- * Tags may span multiple lines; we join until the closing `>`.
+ * Collect all assess/ai-feedback opening tags (text + start line), in source
+ * order. One per line (a second tag on the same line is missed). Tags may
+ * span multiple lines; we join until the closing `>`.
  */
 function findTags(lines: string[], inFence: boolean[]): Array<{ line: number; col: number; tagText: string }> {
   const tags: Array<{ line: number; col: number; tagText: string }> = []
   for (let i = 0; i < lines.length; i++) {
     if (inFence[i]) continue
-    const col = lines[i].search(/<ai-feedback\b/i)
+    const col = lines[i].search(ASSESS_TAG_START_RE)
     if (col === -1) continue
 
     // Join lines until the tag closes (bounded to avoid runaway on broken markup)
@@ -213,18 +230,18 @@ export function extractFeedbackContext(
   const inFence = fencedLines(lines)
 
   const tags = findTags(lines, inFence)
-  let tag: { line: number; col: number; tagText: string } | undefined
+  let index: number
   if (feedbackId) {
-    tag = tags.find((t) => {
-      const idMatch = t.tagText.match(/\bid\s*=\s*"([^"]*)"/i)
-      return idMatch?.[1] === feedbackId
-    })
+    index = tags.findIndex((t) => tagId(t.tagText) === feedbackId)
   } else if (typeof feedbackIndex === 'number' && feedbackIndex >= 0) {
-    tag = tags[feedbackIndex]
+    index = feedbackIndex
   } else {
-    tag = tags[0]
+    index = 0
   }
+  const tag = index >= 0 ? tags[index] : undefined
   if (!tag) return null
+  const id = tagId(tag.tagText)
+  const componentId = id ? `ai-feedback-${id}` : `ai-feedback-idx${index}`
 
   const promptMatch = tag.tagText.match(/\bprompt\s*=\s*"([^"]*)"/i)
   const prompt = promptMatch ? promptMatch[1] : null
@@ -242,12 +259,12 @@ export function extractFeedbackContext(
 
   const sectionText = [...lines.slice(start, tag.line), lines[tag.line].slice(0, tag.col)]
     .join('\n')
-    // Drop earlier ai-feedback blocks: paired ones with their inner content,
-    // then self-closing/unclosed opening tags (their prompts would otherwise
-    // leak another exercise's grading instructions into this request).
-    .replace(/<ai-feedback\b[^>]*[^/]>[\s\S]*?<\/ai-feedback>/gi, '')
-    .replace(/<ai-feedback\b[^>]*>/gi, '')
-    .replace(/<\/ai-feedback>/gi, '')
+    // Drop earlier assess/ai-feedback blocks: paired ones with their inner
+    // content, then self-closing/unclosed opening tags (their prompts would
+    // otherwise leak another exercise's grading instructions into this request).
+    .replace(/<(ai-feedback|assess)\b[^>]*[^/]>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(?:ai-feedback|assess)\b[^>]*>/gi, '')
+    .replace(/<\/(?:ai-feedback|assess)>/gi, '')
     // Solutions go to the model separately (`solutions`), marked as such.
     .replace(/<solution\b[^>]*>[\s\S]*?(<\/solution>|$)/gi, '')
   // <blank answer="…"> values are authors-only (lib/teacher-content.ts).
@@ -258,5 +275,47 @@ export function extractFeedbackContext(
 
   const solutions = linkedSolutionsIn(lines, inFence, tags.map((t) => t.line), tag.line)
 
-  return { prompt, solution, points, sectionMarkdown, solutions }
+  return { ai: isAiTag(tag.tagText), componentId, prompt, solution, points, sectionMarkdown, solutions }
+}
+
+function tagId(tagText: string): string | null {
+  return tagText.match(/\bid\s*=\s*"([^"]*)"/i)?.[1] || null
+}
+
+/** `<ai-feedback …>` always; `<assess …>` only with a bare `ai` attribute (or ai="true"). */
+export function isAiTag(tagText: string): boolean {
+  if (/^<ai-feedback\b/i.test(tagText)) return true
+  // Attribute values are removed first, so `prompt="… ai …"` doesn't count.
+  const attrs = tagText.replace(/"[^"]*"|'[^']*'/g, '""')
+  const m = attrs.match(/\sai(?:\s*=\s*"")?(?=[\s/>]|$)/i)
+  if (!m) return false
+  const value = tagText.match(/\sai\s*=\s*"([^"]*)"/i)?.[1]
+  return value === undefined || value.toLowerCase() !== 'false'
+}
+
+/**
+ * 0-based source line → position among all assess/ai-feedback tags (the `n`
+ * of `ai-feedback-idx<n>`), with this file's fence rules. Used by the grading
+ * parser (scoring/components.ts) so its index matches the route's and the DOM's.
+ */
+export function assessTagIndexByLine(content: string): Map<number, number> {
+  const lines = content.split('\n')
+  return new Map(findTags(lines, fencedLines(lines)).map((t, i) => [t.line, i]))
+}
+
+/**
+ * The <solution> blocks of the tag whose componentId is `componentId`
+ * (`ai-feedback-<id>` / `ai-feedback-idx<n>`), for the grading view. [] when
+ * the tag isn't on the page.
+ */
+export function solutionsForComponent(content: string, componentId: string): LinkedSolution[] {
+  const lines = content.split('\n')
+  const inFence = fencedLines(lines)
+  const tags = findTags(lines, inFence)
+  const idx = componentId.match(/^ai-feedback-idx(\d+)$/)
+  const tag = idx
+    ? tags[Number(idx[1])]
+    : tags.find((t) => `ai-feedback-${tagId(t.tagText)}` === componentId)
+  if (!tag) return []
+  return linkedSolutionsIn(lines, inFence, tags.map((t) => t.line), tag.line)
 }

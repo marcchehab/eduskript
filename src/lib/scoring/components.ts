@@ -24,12 +24,19 @@
  *           synced record plugin-container.tsx writes when the plugin calls
  *           `publish({ score })`. Needs `points`. The score comes from the
  *           student's browser ("reported by plugin"), so a teacher should check it.
+ * - assess: `ai-feedback-${id}`, else `ai-feedback-idx${n}` from `<assess points>`
+ *           or its alias `<ai-feedback points>` — the record ai-feedback.tsx
+ *           saves (image of the student's section + AI feedback). n = position
+ *           among ALL assess/ai-feedback tags (with or without points), counted
+ *           by feedback-context.ts so it matches the route and the DOM order.
+ *           Needs `points`. Scored by the teacher (override), optionally
+ *           pre-filled by the AI's suggestion (source "ai", `<assess ai>` only).
  *
  * Quiz and python count even without `points` (max falls back to 1, as before
  * sql/plugin existed); sql and plugin only with `points`.
  *
  * Limitation: only components with an explicit `id`/`for` are enumerated
- * (plugins may use `src` instead). When an author omits the id, the runtime
+ * (plugins may use `src`, assess falls back to its position). When an author omits the id, the runtime
  * componentId is a client-side content hash we can't reliably reproduce
  * server-side, so those are skipped — the grading UI should nudge authors to
  * set ids. Tags are matched per line, so a tag split over several lines is missed.
@@ -40,7 +47,9 @@
 import { parseMatchQuestionMarkdown } from '@/lib/match-question'
 import { normalizeQuestionType } from '@/lib/question-type'
 
-export type GradableKind = 'quiz' | 'python' | 'sql' | 'plugin'
+import { assessTagIndexByLine } from '@/lib/ai/feedback-context'
+
+export type GradableKind = 'quiz' | 'python' | 'sql' | 'plugin' | 'assess'
 
 export interface GradableComponent {
   componentId: string
@@ -82,8 +91,10 @@ export interface GradableKindRule {
    *  line); 'fence': the info string of an opening ``` fence. */
   source: 'tag' | 'fence'
   match: RegExp
-  /** componentId for the matched tag / info string; null = not gradable. */
-  componentId: (text: string) => string | null
+  /** componentId for the matched tag / info string; null = not gradable.
+   *  `ctx.line` is the 0-based source line, `ctx.assessIndex` maps a line to
+   *  its assess-tag position (only the assess rule needs it). */
+  componentId: (text: string, ctx: { line: number; assessIndex: Map<number, number> }) => string | null
 }
 
 /** The gradable kinds, checked in this order. See the header for the ids. */
@@ -104,6 +115,20 @@ export const GRADABLE_KINDS: GradableKindRule[] = [
     componentId: (t) => {
       const key = attr(t, 'id') || attr(t, 'src')
       return key && attr(t, 'points') !== undefined ? `plugin-score-${key}` : null
+    },
+  },
+  {
+    kind: 'assess',
+    source: 'tag',
+    // The opening tag up to `>` on this line; attributes on later lines of a
+    // multi-line tag are not seen (see the header limitation).
+    match: /<(?:assess|ai-feedback)\b[^>]*>?/i,
+    componentId: (t, ctx) => {
+      if (attr(t, 'points') === undefined) return null
+      const id = attr(t, 'id')
+      if (id) return `ai-feedback-${id}`
+      const n = ctx.assessIndex.get(ctx.line)
+      return n === undefined ? null : `ai-feedback-idx${n}`
     },
   },
   {
@@ -129,13 +154,17 @@ export const GRADABLE_KINDS: GradableKindRule[] = [
 
 /** First rule of `source` that matches `text` and yields a componentId. For a
  *  tag, `matched` is the opening tag alone (attributes are read from it). */
-function matchRule(source: 'tag' | 'fence', text: string): { rule: GradableKindRule; matched: string; componentId: string } | null {
+function matchRule(
+  source: 'tag' | 'fence',
+  text: string,
+  ctx: { line: number; assessIndex: Map<number, number> },
+): { rule: GradableKindRule; matched: string; componentId: string } | null {
   for (const rule of GRADABLE_KINDS) {
     if (rule.source !== source) continue
     const m = text.match(rule.match)
     if (!m) continue
     const matched = source === 'tag' ? m[0] : text
-    const componentId = rule.componentId(matched)
+    const componentId = rule.componentId(matched, ctx)
     if (componentId) return { rule, matched, componentId }
   }
   return null
@@ -150,6 +179,7 @@ function matchRule(source: 'tag' | 'fence', text: string): { rule: GradableKindR
 export function parseGradableComponents(content: string): GradableComponent[] {
   const out: GradableComponent[] = []
   const lines = content.split('\n')
+  const assessIndex = assessTagIndexByLine(content)
   let lastHeading: string | undefined
   let lastSection: string | undefined
   let inFence = false
@@ -183,7 +213,7 @@ export function parseGradableComponents(content: string): GradableComponent[] {
       if (!inFence) {
         inFence = true
         const info = fenceMatch[1].trim()
-        const hit = matchRule('fence', info)
+        const hit = matchRule('fence', info, { line: lineNo, assessIndex })
         if (hit) {
           const component = emit(hit.rule.kind, hit.componentId, info)
           if (hit.rule.kind === 'python') {
@@ -224,7 +254,7 @@ export function parseGradableComponents(content: string): GradableComponent[] {
     }
 
     // Opening tags (one gradable tag per line in practice).
-    const hit = matchRule('tag', line)
+    const hit = matchRule('tag', line, { line: lineNo, assessIndex })
     if (!hit) continue
     const component = emit(hit.rule.kind, hit.componentId, hit.matched)
     if (hit.rule.kind === 'quiz') {

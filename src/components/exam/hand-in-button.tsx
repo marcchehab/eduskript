@@ -39,6 +39,7 @@ import {
   type BackupMeta,
   type BackupSnapshot,
 } from '@/lib/exam-backup'
+import { ASSESS_CAPTURE_EVENT, type AssessCaptureDetail } from '@/lib/assess-capture'
 
 /**
  * After a confirmed hand-in, drop this exam's LOCAL copy so it no longer
@@ -183,6 +184,12 @@ export function HandInButton({
       // they grade. This makes hand-in the reliable capture even when live
       // sync didn't run during the attempt (e.g. SEB sessions) — without it,
       // quiz answers that never synced live would be lost on hand-in.
+      // <assess> tags first save their section's strokes as the answer
+      // (ai-feedback.tsx), so the snapshots below include them.
+      const capture: AssessCaptureDetail = { waitFor: [] }
+      window.dispatchEvent(new CustomEvent(ASSESS_CAPTURE_EVENT, { detail: capture }))
+      await Promise.allSettled(capture.waitFor)
+
       const snapshots = await gatherAllSnapshots(pageId)
 
       const response = await fetch(`/api/exams/${pageId}/hand-in`, {

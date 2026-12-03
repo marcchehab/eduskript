@@ -18,6 +18,15 @@
  * Streams SSE events in the same { type: 'content' | 'error' | 'done' } shape
  * as /api/ai/chat.
  *
+ * <assess>: the tag may be `<assess ai …>` or its alias `<ai-feedback …>`; an
+ * `<assess>` without `ai` is refused (403). With `points="N"` the model also
+ * returns a score; for a signed-in student taking the page as an assessment
+ * (body.siteId, page placed on that site, ExamState open for them, not yet
+ * handed in) that score is stored as ComponentScore source "ai" — the
+ * teacher's suggested points (saveAiScore below). Latest request overwrites,
+ * so a student who asks again replaces the suggestion; the teacher's override
+ * outranks it anyway.
+ *
  * Model: aiModel('feedback') (src/lib/ai/provider.ts), since 2026-10-07
  * Qwen3.5-397B on Infomaniak (Switzerland) without thinking — student work
  * stays in Switzerland. Needs a vision model. Earlier history (OpenRouter): flash-lite beat qwen/qwen3-vl-235b-a22b-instruct on
@@ -38,6 +47,11 @@ import { loadSolutionImage } from '@/lib/ai/feedback-solution'
 import { recordMetric } from '@/lib/metrics/buffer'
 import { aiConfigured, aiModel } from '@/lib/ai/provider'
 import { locateMarks, marksBlockClosed, parseMarksScore, parseQuotedMarks } from '@/lib/ai/feedback-marks'
+import { isItemPlacedOnSite } from '@/lib/site-access'
+import { resolveExamState } from '@/lib/exam-state'
+import { isStudentReturned } from '@/lib/scoring/return-state'
+import { SCORE_PRIORITY } from '@/lib/scoring/score-component'
+import type { ExamSettings } from '@/lib/seb'
 import type OpenAI from 'openai'
 
 export const dynamic = 'force-dynamic'
@@ -119,6 +133,46 @@ const MARKS_PROMPT = `After your feedback, always end with a block of marks on t
 - One mark for every part and every result, usually 3-8 marks. Check each step yourself before marking it. If there is no legible work, leave the block empty.
 - Do not mention the marks in your feedback text.`
 
+/**
+ * Store the model's score as the suggested points (ComponentScore source "ai")
+ * when the request is a student's attempt at an assessment. Silently skipped
+ * otherwise (practice pages, anonymous visitors, after hand-in or return).
+ * Same access rule as the non-SEB hand-in: unlockForAll, or ExamState open
+ * for the student on that site. Best-effort: a failure only loses the
+ * suggestion, the student still gets their feedback.
+ */
+async function saveAiScore(args: {
+  pageId: string
+  studentId: string
+  siteId: string
+  componentId: string
+  earned: number
+  max: number
+  model: string
+}): Promise<void> {
+  const { pageId, studentId, siteId, componentId, earned, max, model } = args
+  try {
+    if (!(await isItemPlacedOnSite(pageId, siteId))) return
+    const page = await prisma.page.findUnique({ where: { id: pageId }, select: { pageType: true, examSettings: true } })
+    if (page?.pageType !== 'exam') return
+    const unlocked = (page.examSettings as ExamSettings | null)?.unlockForAll
+    if (!unlocked && (await resolveExamState(pageId, studentId, siteId)) !== 'open') return
+    const handedIn = await prisma.examSubmission.findUnique({
+      where: { pageId_studentId_siteId: { pageId, studentId, siteId } },
+      select: { id: true },
+    })
+    if (handedIn || (await isStudentReturned(pageId, studentId, siteId))) return
+    const data = { priority: SCORE_PRIORITY.ai, earned, max, meta: { model, via: 'assess' }, createdBy: null }
+    await prisma.componentScore.upsert({
+      where: { pageId_studentId_componentId_source_siteId: { pageId, studentId, componentId, source: 'ai', siteId } },
+      create: { pageId, studentId, siteId, componentId, source: 'ai', ...data },
+      update: data,
+    })
+  } catch (err) {
+    console.warn('[ai-feedback] could not save the AI score:', err)
+  }
+}
+
 export async function POST(request: Request) {
   try {
     // Anonymous callers are allowed on published content (the landing pages
@@ -150,8 +204,11 @@ export async function POST(request: Request) {
       feedbackId?: string
       feedbackIndex?: number
       image?: string
+      /** Current site (assessments only): where an AI score is stored. */
+      siteId?: string
     }
     const { pageId, feedbackId, feedbackIndex, image } = body
+    const siteId = typeof body.siteId === 'string' ? body.siteId : ''
 
     if (!pageId || !image) {
       return Response.json(
@@ -258,6 +315,9 @@ export async function POST(request: Request) {
         { status: 404 }
       )
     }
+    if (!context.ai) {
+      return Response.json({ error: 'AI feedback is off for this exercise' }, { status: 403 })
+    }
 
     // Layer the prompt: base tutor role → site voice/language (aiSystemPrompt,
     // shared with the authoring AI) → this exercise's teacher instructions.
@@ -361,6 +421,10 @@ export async function POST(request: Request) {
           console.warn('[ai-feedback] locating marks failed:', err)
         }
         const score = context.points != null ? parseMarksScore(answer, context.points) : null
+        // Only for Page ids (skriptId set): frontpages are never assessments.
+        if (score != null && userId && siteId && skriptId) {
+          await saveAiScore({ pageId, studentId: userId, siteId, componentId: context.componentId, earned: score, max: context.points!, model: ai.spec })
+        }
         await writer.write(encoder.encode(`data: ${JSON.stringify({ type: 'marks', marks, ...(score != null ? { score } : {}) })}\n\n`))
       })()
     }

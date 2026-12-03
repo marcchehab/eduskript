@@ -109,8 +109,8 @@ ${fence}
 <plugin src="teacher/ungraded" id="g2" />
 `
 
-  it('covers quiz, python, sql and plugin', () => {
-    expect(GRADABLE_KINDS.map((k) => k.kind).sort()).toEqual(['plugin', 'python', 'quiz', 'sql'])
+  it('covers quiz, python, sql, plugin and assess', () => {
+    expect(GRADABLE_KINDS.map((k) => k.kind).sort()).toEqual(['assess', 'plugin', 'python', 'quiz', 'sql'])
   })
 
   it('maps each kind to the runtime componentId, with max points and section', () => {
@@ -254,5 +254,30 @@ ${f}
     expect(ctx).toContain('# Zum Ausprobieren:')
     expect(ctx).toContain('python-check for="x"')
     expect(ctx).toContain('assert f()')
+  })
+})
+
+describe('assess kind', () => {
+  it('grades <assess points> and the <ai-feedback points> alias, keyed like ai-feedback.tsx', () => {
+    const md = [
+      '## A1',
+      '<assess ai prompt="no points" />',
+      '## A2',
+      '<assess points="4" />',
+      '## A3',
+      '<ai-feedback id="fb" points="2" prompt="p" />',
+      '```html',
+      '<assess points="9" />',
+      '```',
+      '## A4',
+      '<assess ai points="3" />',
+    ].join('\n')
+    const comps = parseGradableComponents(md)
+    expect(comps.map((c) => [c.kind, c.componentId, c.maxPoints, c.section])).toEqual([
+      ['assess', 'ai-feedback-idx1', 4, 'A2'],
+      ['assess', 'ai-feedback-fb', 2, 'A3'],
+      // idx3: the fenced example is not a tag; the first tag (no points) still counts.
+      ['assess', 'ai-feedback-idx3', 3, 'A4'],
+    ])
   })
 })

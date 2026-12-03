@@ -140,7 +140,8 @@ export const sanitizeSchema = {
     'ping', // Server-side TCP-connect "ping" terminal (not ICMP)
     'leaderboard', // List fed by plugins with share="…", see src/lib/plugin-share.ts
     'sensor-lab', // Phone sensors via QR code → live charts + CSV (sensor-lab.tsx)
-    'ai-feedback', // Student-triggered AI feedback on annotation strokes / pasted screenshots
+    'ai-feedback', // Alias of <assess ai>: AI feedback on annotation strokes / pasted screenshots
+    'assess', // Section answer (strokes/photo), optional AI feedback (ai), gradable (points)
     'login-codes', // Live login-code display for an inbound-email hook (CloudMailin)
     'onlyfor', // Audience gate (auth/anon/students/class) — wraps children
     'cta', // Call-to-action button link, styled with the app's button variants
@@ -224,6 +225,9 @@ export const sanitizeSchema = {
     // AI feedback on student work. prompt is the teacher's grading instruction;
     // the server re-reads it from page content, the attr here is authoring UX.
     'ai-feedback': ['id', 'prompt', 'label'],
+    // <assess>: same, plus the bare `ai` switch. points/solution are read from
+    // the page source server-side (feedback-context.ts, scoring/components.ts).
+    'assess': ['id', 'prompt', 'label', 'ai'],
     'login-codes': ['hook', 'interval'],
     // class="3a" arrives as className (allowed on *); these are the rest.
     'onlyfor': ['auth', 'anon', 'students', 'prompt', 'class', 'print', 'screen'],

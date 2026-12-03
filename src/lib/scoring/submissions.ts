@@ -7,6 +7,10 @@
  *   editor (`code-editor-<id>`), falling back to the latest live UserData.
  *   Mirrors the read in api/exams/[pageId]/check-inputs.
  * - plugin: "Reported score: N" from the plugin-score record.
+ * - assess: always empty. The answer is an image (strokes/photo), which this
+ *   text-only rubric scorer can't read, so teacher-side AI scoring skips it;
+ *   the AI suggestion for `<assess points ai>` comes from the student's own
+ *   feedback request (api/ai/feedback).
  * - quiz text: the free-text answer (QuizData.textAnswer).
  * - quiz match: "1: <row label> → <chosen target>; 2: …" (labels from the page
  *   markdown via GradableComponent.matchRows).
@@ -98,6 +102,11 @@ export async function readComponentSubmissions(
     }
     const live = new Map(liveRows.filter((r) => mine(r.userId, r.siteId)).map((r) => [r.userId, r.data]))
     for (const sid of studentIds) put(sid, codeText(handin.get(sid) ?? live.get(sid) ?? null))
+    return result
+  }
+
+  if (component.kind === 'assess') {
+    for (const sid of studentIds) put(sid, '')
     return result
   }
 

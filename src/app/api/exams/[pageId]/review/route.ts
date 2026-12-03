@@ -10,6 +10,10 @@
  *            scoping — src/lib/scoring/site-scope.ts; authorship grants
  *            nothing). siteId optional: picks which managed site's attempt.
  *   student: only themselves, only once returned; siteId required.
+ *
+ * Teacher only: `<assess>` components also carry `solutions`, the <solution>
+ * blocks of their section (incl. hidden/teacher ones, live page content),
+ * shown next to the student's answer in the grading view.
  */
 
 import { NextRequest, NextResponse } from 'next/server'
@@ -19,6 +23,7 @@ import { prisma } from '@/lib/prisma'
 import { buildReviewScores, type ReviewScores } from '@/lib/scoring/review-payload'
 import { getExamScope, isExamContentAuthor, resolveStudentSite } from '@/lib/scoring/site-scope'
 import { getCurrentReturn, examHasReturnedStudent } from '@/lib/scoring/return-state'
+import { solutionsForComponent } from '@/lib/ai/feedback-context'
 
 export async function GET(
   request: NextRequest,
@@ -39,10 +44,12 @@ export async function GET(
     // Resolve the site: the student's own view names it; a teacher's must be
     // one of their managed sites (explicit, or the student's resolved site).
     let siteId: string | null
+    let content: string | null = null
     if (isSelf) {
       siteId = requestedSite
     } else {
       const scope = await getExamScope(session.user.id, pageId)
+      content = scope?.page.content ?? null
       siteId = scope ? await resolveStudentSite(scope, pageId, studentId, requestedSite) : null
     }
     if (!siteId) {
@@ -99,6 +106,15 @@ export async function GET(
       components: scores.components.map((c) => ({
         ...c,
         answerPayload: payloadByComponent.get(c.componentId) ?? null,
+        ...(content !== null && c.kind === 'assess'
+          ? {
+              solutions: solutionsForComponent(content, c.componentId).map((sol) => ({
+                title: sol.title,
+                markdown: sol.markdown,
+                hidden: sol.hidden,
+              })),
+            }
+          : {}),
       })),
     })
   } catch (error) {
