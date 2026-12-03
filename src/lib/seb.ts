@@ -14,7 +14,26 @@ export interface ExamSettings {
   requireSEB: boolean
   unlockForAll?: boolean
   timeLimitMinutes?: number
+  /**
+   * Teacher-facing label of the assessment (page type "exam"). Only changes
+   * wording and whether SEB may be required; grading, hand-in and routes are
+   * identical. Absent on pages created before the choice existed → 'exam'.
+   */
+  kind?: AssessmentKind
   // Future: browserExamKey for full validation
+}
+
+export type AssessmentKind = 'assignment' | 'exam'
+
+/** Kind of an assessment page; missing/unknown → 'exam' (pre-existing pages). */
+export function assessmentKind(settings: Partial<ExamSettings> | null | undefined): AssessmentKind {
+  return settings?.kind === 'assignment' ? 'assignment' : 'exam'
+}
+
+/** SEB is only enforced for kind 'exam'; an assignment never requires it, even
+ *  if a stale requireSEB=true is still stored from before the switch. */
+export function requiresSEB(settings: Partial<ExamSettings> | null | undefined): boolean {
+  return !!settings?.requireSEB && assessmentKind(settings) === 'exam'
 }
 
 /**

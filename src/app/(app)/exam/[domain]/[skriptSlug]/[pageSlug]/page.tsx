@@ -29,7 +29,7 @@ import { getOrCreateActiveExamKey } from '@/lib/exam-keys'
 import { getExamClassesForTeacher } from '@/lib/scoring/auth'
 import { isStudentReturned } from '@/lib/scoring/return-state'
 import { resolveExamStateDetail, type ExamLifecycleState } from '@/lib/exam-state'
-import { isSEBRequest, type ExamSettings } from '@/lib/seb'
+import { isSEBRequest, requiresSEB, type ExamSettings } from '@/lib/seb'
 import { validateExamToken, validateExamSession } from '@/lib/exam-tokens'
 import { getPublicLayers } from '@/lib/public-page-data'
 import { getSiteAccess } from '@/lib/site-access'
@@ -50,10 +50,14 @@ interface PageProps {
 // /[domain]/[skriptSlug]/[pageSlug] is ISR-cached and redirects exam pages here.
 export const dynamic = 'force-dynamic'
 
+// Tab title = page title (falls back to the slug if the page can't be resolved;
+// the page itself then 404s). Both lookups are request-deduped with the render.
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { pageSlug } = await params
+  const { domain, skriptSlug, pageSlug } = await params
+  const teacher = await getTeacherByUsernameDeduped(domain)
+  const content = teacher ? await getPublishedPage(teacher.siteId, skriptSlug, pageSlug, domain) : null
   return {
-    title: `Exam: ${pageSlug}`,
+    title: content?.page.title || pageSlug,
     robots: 'noindex, nofollow',
   }
 }
@@ -217,7 +221,7 @@ export default async function ExamPage({ params, searchParams }: PageProps) {
 
   // Gate: SEB required but request is not from SEB (skipped for a returned
   // review — the student is just looking at their graded exam, not taking it).
-  if (examSettings?.requireSEB && !isTeacherAuthor && !isReturnedReview && !authenticatedViaToken && !authenticatedViaExamSession) {
+  if (requiresSEB(examSettings) && !isTeacherAuthor && !isReturnedReview && !authenticatedViaToken && !authenticatedViaExamSession) {
     if (!isSEBRequest(headersList)) {
       return <SEBRequiredPage pageTitle={page.title} pageId={page.id} />
     }
@@ -337,8 +341,8 @@ export default async function ExamPage({ params, searchParams }: PageProps) {
       {renderedVersion != null && (
         <p className="mb-2 text-center text-xs text-muted-foreground">
           {isOlderVersion
-            ? `Exam version ${renderedVersion}, as handed in. The page has been edited since.`
-            : `Exam version ${renderedVersion}, as handed in.`}
+            ? `Version ${renderedVersion}, as handed in. The page has been edited since.`
+            : `Version ${renderedVersion}, as handed in.`}
         </p>
       )}
       <PublicPageBody

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { isSEBUserAgent, isSEBRequest } from '@/lib/seb'
+import { isSEBUserAgent, isSEBRequest, assessmentKind, requiresSEB } from '@/lib/seb'
 
 describe('isSEBUserAgent', () => {
   it('matches SEB 3.x version string', () => {
@@ -31,5 +31,23 @@ describe('isSEBRequest', () => {
 
   it('handles a missing user-agent header', () => {
     expect(isSEBRequest(new Headers())).toBe(false)
+  })
+})
+
+describe('assessmentKind / requiresSEB', () => {
+  it('defaults to exam for pages without a kind', () => {
+    expect(assessmentKind(null)).toBe('exam')
+    expect(assessmentKind({ requireSEB: true })).toBe('exam')
+    expect(requiresSEB({ requireSEB: true })).toBe(true)
+  })
+
+  it('never requires SEB for an assignment, even with a stale flag', () => {
+    expect(assessmentKind({ kind: 'assignment' })).toBe('assignment')
+    expect(requiresSEB({ kind: 'assignment', requireSEB: true })).toBe(false)
+  })
+
+  it('requires SEB only when the exam flag is set', () => {
+    expect(requiresSEB({ kind: 'exam', requireSEB: false })).toBe(false)
+    expect(requiresSEB(null)).toBe(false)
   })
 })

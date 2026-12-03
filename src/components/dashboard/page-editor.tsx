@@ -22,6 +22,7 @@ import { AlertCircle, ArrowLeft, ArrowRightLeft, Save, Check, Shield, Globe, Boo
 import { PageCog } from '@/components/icons/settings-icons'
 import { ExamStateStepper } from '@/components/exam/exam-state-stepper'
 import type { ExamLifecycleState } from '@/lib/exam-state'
+import { assessmentKind, type ExamSettings } from '@/lib/seb'
 import {
   Dialog,
   DialogTrigger,
@@ -99,9 +100,7 @@ interface PageEditorProps {
     isUnlisted?: boolean
     currentVersion?: number
     pageType?: string
-    examSettings?: {
-      requireSEB?: boolean
-    } | null
+    examSettings?: Partial<ExamSettings> | null
     presentationPublic?: boolean
   }
   canEdit: boolean
@@ -180,9 +179,10 @@ export function PageEditor({ skript, page, canEdit, userPermissions, currentUser
 
   // Exam settings state
   const [pageType, setPageType] = useState(page.pageType || 'normal')
-  const [examSettings, setExamSettings] = useState<{ requireSEB?: boolean; unlockForAll?: boolean }>(
-    (page.examSettings as { requireSEB?: boolean; unlockForAll?: boolean }) || { requireSEB: false }
+  const [examSettings, setExamSettings] = useState<Partial<ExamSettings>>(
+    page.examSettings || { requireSEB: false }
   )
+  const kind = assessmentKind(examSettings)
   const [presentationPublic, setPresentationPublic] = useState(page.presentationPublic ?? false)
   const [teacherClasses, setTeacherClasses] = useState<Array<{ id: string; name: string }>>([])
   const [examStates, setExamStates] = useState<Record<string, ExamLifecycleState>>({})
@@ -741,7 +741,7 @@ export function PageEditor({ skript, page, canEdit, userPermissions, currentUser
                 : <FileText className="w-4 h-4 shrink-0" />}
               <span className="truncate">
                 {p.title}
-                {p.pageType === 'exam' && <span className="text-muted-foreground font-normal"> (exam)</span>}
+                {p.pageType === 'exam' && <span className="text-muted-foreground font-normal"> (assessment)</span>}
               </span>
               {/* Visibility marker — same dot as PublishToggle. */}
               {(() => {
@@ -1112,6 +1112,32 @@ export function PageEditor({ skript, page, canEdit, userPermissions, currentUser
 
             {pageType === 'exam' && !isFullscreen && (
               <div className="flex flex-wrap items-center gap-x-6 gap-y-3 p-4 border rounded-lg bg-muted/30">
+                {/* Assignment vs Exam: stored as examSettings.kind (no schema
+                    column). Only changes wording and whether SEB can be
+                    required; hand-in and grading are the same. */}
+                <div className="flex overflow-hidden rounded-md border text-sm" role="radiogroup" aria-label="Assessment kind">
+                  {(['assignment', 'exam'] as const).map((k, i) => (
+                    <button
+                      key={k}
+                      type="button"
+                      role="radio"
+                      aria-checked={kind === k}
+                      onClick={() => {
+                        if (kind === k) return
+                        // An assignment can't require SEB; clear the flag so it
+                        // doesn't silently come back when switching to Exam.
+                        setExamSettings(prev => ({ ...prev, kind: k, ...(k === 'assignment' ? { requireSEB: false } : {}) }))
+                        setHasUnsavedChanges(true)
+                      }}
+                      className={`px-3 py-1 ${i > 0 ? 'border-l' : ''} ${
+                        kind === k ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'
+                      }`}
+                    >
+                      {k === 'exam' ? 'Exam' : 'Assignment'}
+                    </button>
+                  ))}
+                </div>
+                {kind === 'exam' && (
                 <div className="flex items-center gap-2">
                   <Checkbox
                     id="require-seb"
@@ -1126,6 +1152,7 @@ export function PageEditor({ skript, page, canEdit, userPermissions, currentUser
                     Require Safe Exam Browser
                   </Label>
                 </div>
+                )}
                 <div className="flex items-center gap-2">
                   <Checkbox
                     id="unlock-for-all"
@@ -1142,7 +1169,7 @@ export function PageEditor({ skript, page, canEdit, userPermissions, currentUser
                 </div>
                 {teacherClasses.length === 0 && (
                   <span className="text-sm text-muted-foreground italic">
-                    No classes yet. Create a class to unlock exams for students.
+                    No classes yet. Create a class to unlock assessments for students.
                   </span>
                 )}
 
@@ -1198,7 +1225,7 @@ export function PageEditor({ skript, page, canEdit, userPermissions, currentUser
                       variant="ghost"
                       size="icon"
                       onClick={handleCopySebLink}
-                      title="Copy exam link"
+                      title="Copy assessment link"
                     >
                       {sebLinkCopied ? (
                         <Check className="w-4 h-4 text-green-600" />

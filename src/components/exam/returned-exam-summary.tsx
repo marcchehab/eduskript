@@ -27,7 +27,7 @@ export function ReturnedExamSummary() {
         <div className="flex items-center gap-3">
           <Award className="w-6 h-6 text-primary" />
           <div>
-            <div className="font-medium">Your exam has been returned</div>
+            <div className="font-medium">Your work has been returned</div>
             <div className="text-sm text-muted-foreground">
               Scores per question are shown below.
             </div>

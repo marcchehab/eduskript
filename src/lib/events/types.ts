@@ -122,7 +122,7 @@ export interface ExamReopenedEvent {
 
 /**
  * Fired when a teacher returns a graded exam to a student.
- * Sent to the student (user channel) so the My Exams list refreshes / toasts.
+ * Sent to the student (user channel) so the My Assessments list refreshes / toasts.
  */
 export interface ExamReturnedEvent {
   type: 'exam-returned'

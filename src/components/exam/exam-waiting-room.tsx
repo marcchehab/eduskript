@@ -150,7 +150,7 @@ export function ExamWaitingRoom({
         {/* Title */}
         <div className="space-y-2">
           <h1 className="text-2xl font-bold text-foreground">
-            Waiting for Exam to Open
+            Waiting for your teacher
           </h1>
           <p className="text-lg text-muted-foreground">
             {examTitle}
@@ -160,10 +160,10 @@ export function ExamWaitingRoom({
         {/* Status */}
         <div className="space-y-3">
           <p className="text-muted-foreground">
-            The exam will begin when your teacher opens it.
+            It will start when your teacher opens it.
           </p>
           <p className="text-sm text-muted-foreground">
-            Please stay on this page. It will automatically update when the exam starts.
+            Please stay on this page. It updates automatically when it opens.
           </p>
         </div>
 
@@ -180,10 +180,10 @@ export function ExamWaitingRoom({
             disabled={isRefreshing}
           >
             <RefreshCw className={`w-4 h-4 mr-2 ${isRefreshing ? 'animate-spin' : ''}`} />
-            {isRefreshing ? 'Checking…' : 'Check if the exam is open'}
+            {isRefreshing ? 'Checking…' : 'Check if it is open'}
           </Button>
           <p className="text-xs text-muted-foreground">
-            If the exam doesn&apos;t open on its own, tap to check again.
+            If it doesn&apos;t open on its own, tap to check again.
           </p>
         </div>
 

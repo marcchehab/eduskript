@@ -41,6 +41,6 @@ describe('ClassExams', () => {
   it('explains the empty state', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ exams: [] }) }))
     render(<ClassExams classId="c1" />)
-    expect(await screen.findByText(/No exams yet/)).toBeInTheDocument()
+    expect(await screen.findByText(/No assessments yet/)).toBeInTheDocument()
   })
 })

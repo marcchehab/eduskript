@@ -33,7 +33,7 @@ const accountNavigation = [
 // Student navigation items
 const studentNavigation = [
   { name: 'My Classes', href: '/dashboard/my-classes', icon: GraduationCap },
-  { name: 'My Exams', href: '/dashboard/my-exams', icon: ClipboardCheck },
+  { name: 'My Assessments', href: '/dashboard/my-exams', icon: ClipboardCheck },
   { name: 'My Snaps', href: '/dashboard/my-snaps', icon: Camera },
   { name: 'Profile', href: '/dashboard/profile', icon: User },
 ]

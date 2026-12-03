@@ -1,5 +1,5 @@
 /**
- * The calling student's exam submissions, newest first. Powers the My Exams
+ * The calling student's exam submissions, newest first. Powers the My Assessments
  * dashboard list. Status derived: submitted (handed in, not yet returned) or
  * returned (teacher gave it back). Returned rows carry grade + points from the
  * frozen return snapshot; legacy returns without a snapshot are recomputed live
@@ -18,6 +18,7 @@ import { prisma } from '@/lib/prisma'
 import { computeExamGrades } from '@/lib/scoring/aggregate'
 import { getCurrentReturnsForStudent, pageSiteKey } from '@/lib/scoring/return-state'
 import { getExamUrl } from '@/lib/scoring/auth'
+import { assessmentKind, type ExamSettings } from '@/lib/seb'
 
 export async function GET() {
   try {
@@ -35,7 +36,7 @@ export async function GET() {
           pageId: true,
           siteId: true,
           submittedAt: true,
-          page: { select: { title: true } },
+          page: { select: { title: true, examSettings: true } },
         },
       }),
       getCurrentReturnsForStudent(session.user.id),
@@ -60,6 +61,7 @@ export async function GET() {
         pageId: s.pageId,
         siteId: s.siteId,
         title: s.page.title,
+        kind: assessmentKind(s.page.examSettings as Partial<ExamSettings> | null),
         submittedAt: s.submittedAt,
         returnedAt: ret?.returned ? ret.at : null,
         status: ret?.returned ? 'returned' : 'submitted',

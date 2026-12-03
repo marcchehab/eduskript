@@ -78,26 +78,26 @@ export function ExamSubmittedPage({
           </div>
         </div>
 
-        <h1 className="text-2xl font-bold mb-2">Exam Submitted</h1>
+        <h1 className="text-2xl font-bold mb-2">Handed in</h1>
 
         <p className="text-muted-foreground mb-4">
-          You have already submitted <span className="font-medium text-foreground">{pageTitle}</span>.
+          You have already handed in <span className="font-medium text-foreground">{pageTitle}</span>.
         </p>
 
         <div className="bg-muted/50 rounded-lg p-4 mb-6">
           <p className="text-sm text-muted-foreground">
-            Submitted on {formattedDate} at {formattedTime}
+            Handed in on {formattedDate} at {formattedTime}
           </p>
         </div>
 
         <p className="text-sm text-muted-foreground mb-6">
-          If you need to retake this exam, please contact your teacher.
-          This page will automatically update if your teacher reopens the exam for you.
+          To redo it, ask your teacher.
+          This page updates automatically if your teacher reopens it for you.
         </p>
 
         <div className="flex justify-center gap-3">
           <Button variant="outline" asChild>
-            <Link href="/">Go to Homepage</Link>
+            <Link href="/dashboard/my-exams">My Assessments</Link>
           </Button>
           <SEBQuitButton />
         </div>

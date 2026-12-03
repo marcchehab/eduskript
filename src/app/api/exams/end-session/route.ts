@@ -7,7 +7,8 @@
  * Flow:
  * 1. User clicks "Quit Exam" or navigates to quitURL
  * 2. Request comes here to clear the session
- * 3. Redirects to /exam-complete to show the completion message
+ * 3. Redirects to /exam-complete (SEB text; a non-SEB browser is sent on to
+ *    My Assessments by that page)
  */
 
 import { NextRequest, NextResponse } from 'next/server'
