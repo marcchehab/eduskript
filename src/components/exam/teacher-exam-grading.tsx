@@ -183,7 +183,9 @@ function GradingBar({
       }
       setRunAll({ done: 0, total: ids.length })
       await runChecksForStudents(pageId, ids, (done, total) => setRunAll({ done, total }))
-      dialog.showSuccess(`Ran code checks for ${ids.length} student(s). Re-select a student to see updated scores.`, 'Checks complete')
+      // Reload the selected student's scores so the toolbar shows the new points.
+      refreshGrades()
+      dialog.showSuccess(`Ran code checks for ${ids.length} student(s).`, 'Checks complete')
     } catch {
       dialog.showError('Could not run all checks.')
     } finally {
