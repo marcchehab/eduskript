@@ -1162,6 +1162,10 @@ export const CodeEditor = memo(function CodeEditor({
   const restoreSettled = useRef(false)
   const skipNextPersist = useRef(false)
   const restoredNonStarter = useRef(false)
+  // The one-shot restore found no saved record. Server data can still arrive
+  // later (sync engine in a fresh browser: after hand-in wiped IndexedDB, or on
+  // a new device); the late-adopt effect below applies it then.
+  const settledWithoutData = useRef(false)
 
   // Update original files when props change (markdown was edited)
   useEffect(() => {
@@ -1196,6 +1200,14 @@ export const CodeEditor = memo(function CodeEditor({
       // never flip and the student's first input could never persist.
       restoreSettled.current = true
 
+      if (!savedData?.files) {
+        settledWithoutData.current = true
+        // Don't write the starter as a local record on settle: its fresh
+        // updatedAt would make the sync engine's manifest pass treat it as
+        // newer than the server row and push the starter over the real answer.
+        // Skips exactly the settle-commit persist; later changes persist.
+        skipNextPersist.current = true
+      }
       if (savedData?.files) {
         // LEGACY REPAIR: a past bug emitted file names like "mainundefined"
         // when getFileExtension fell off the switch. Rename them to the
@@ -2118,6 +2130,25 @@ export const CodeEditor = memo(function CodeEditor({
     if (data.editorWidth !== undefined) setEditorWidth(data.editorWidth)
     if (data.canvasTransform) setCanvasTransform(data.canvasTransform)
   }, [activeFileIndex])
+
+  // Late server data: the one-shot restore settled without a record, then the
+  // sync engine delivered the server row (useUserData follows remote changes).
+  // Adopt it only while the editor still shows the starter — once the student
+  // typed, their input wins (it persists and syncs as usual). One-shot.
+  useEffect(() => {
+    if (!settledWithoutData.current || isViewingSnapshot) return
+    if (!savedData?.files || savedData.files.length === 0) return
+    settledWithoutData.current = false
+    if (JSON.stringify(filesRef.current) !== JSON.stringify(originalInitialFiles.current)) return
+    const view = editorViewRef.current
+    const shown = originalInitialFiles.current[activeFileIndex]?.content
+    if (view && shown !== undefined && view.state.doc.toString() !== shown) return
+    // The record is already in IndexedDB (the sync engine wrote it): skip the
+    // metadata persist that setFiles triggers instead of re-saving it.
+    skipNextPersist.current = true
+    applyDataToEditor(savedData)
+    restoredNonStarter.current = true
+  }, [savedData, isViewingSnapshot, activeFileIndex, applyDataToEditor])
 
   // New device: no local record for this editor → load the newest own server
   // checkpoint (Run / Check / Save / hand-in) once. Keystrokes stay local-only

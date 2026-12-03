@@ -355,12 +355,32 @@ function QuestionInner({
   // the blank card.
   const lockedLook = locked && !blank
 
-  // Review mode swaps initialData to the reviewed student's answer *after* mount
-  // (it arrives from an async fetch), so re-sync local state when it changes.
-  // useState only reads its initializer once. Gated to reviewMode (read-only),
-  // so it never fights live editing on a normal attempt.
+  // initialData can change after mount: review mode swaps in the reviewed
+  // student's answer (async fetch), and in a fresh browser (new device, or
+  // IndexedDB wiped at hand-in) the sync engine delivers the server answer
+  // after the empty local read. useState only reads its initializer once, so
+  // re-sync local state. Outside review mode only while the student has not
+  // changed anything since the last applied value: their input wins.
+  // `appliedSigRef`: the answer fields last taken from initialData.
+  const answerFieldsSig = (d: Pick<QuizData, 'selected' | 'textAnswer' | 'numberAnswer' | 'rangeAnswer' | 'matchAnswer'> | null | undefined) =>
+    JSON.stringify([
+      d?.selected ?? [],
+      d?.textAnswer ?? '',
+      d?.numberAnswer ?? minValue,
+      d?.rangeAnswer ?? { min: minValue, max: maxValue },
+      d?.matchAnswer ?? {},
+    ])
+  const appliedSigRef = useRef(answerFieldsSig(initialData))
   useEffect(() => {
-    if (!reviewMode) return
+    const incoming = answerFieldsSig(initialData)
+    if (!reviewMode) {
+      const current = answerFieldsSig({ selected, textAnswer, numberAnswer, rangeAnswer, matchAnswer })
+      if (current !== appliedSigRef.current || incoming === current) return
+      // Re-seed the autosave baseline from the adopted answer instead of
+      // saving it straight back (see the mount branch of the autosave effect).
+      mountedRef.current = false
+    }
+    appliedSigRef.current = incoming
     setSelected(initialData?.selected ?? [])
     setTextAnswer(initialData?.textAnswer ?? '')
     setNumberAnswer(initialData?.numberAnswer ?? minValue)

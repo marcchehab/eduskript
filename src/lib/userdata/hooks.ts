@@ -5,7 +5,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { userDataService } from './userDataService'
+import { userDataService, REMOTE_CHANGE_SOURCE } from './userDataService'
 import { useUserDataContext } from './provider'
 import { useCurrentSite } from '@/contexts/current-site-context'
 import type { UseUserDataResult, SaveOptions, VersionSummary, CreateVersionOptions, UserDataVersion } from './types'
@@ -51,10 +51,26 @@ export function useUserData<T>(
     isMountedRef.current = true
     if (!isDbReady) return
 
+    // Follow sync-engine writes (initial manifest pass, conflict resolution).
+    // In a fresh browser (new device, or IndexedDB wiped at hand-in) they land
+    // after the read below found nothing; without this the server row stayed
+    // invisible until a reload. Unlike useSyncedUserData there is no merge with
+    // local edits: the delivered record replaces `data`, and consumers decide
+    // whether to apply it (code-editor adopts it only while showing the starter).
+    let gotRemote = false
+    const unsubscribe = userDataService.subscribe<T>(pageId, componentId, (remoteData, sourceId) => {
+      if (!isMountedRef.current || sourceId !== REMOTE_CHANGE_SOURCE) return
+      gotRemote = true
+      setData(remoteData)
+      setIsLoading(false)
+    }, { siteId })
+
     const loadData = async () => {
       try {
         setIsLoading(true)
         const record = await userDataService.get<T>(pageId, componentId, { siteId })
+        // A remote delivery during the read is newer than what the read saw.
+        if (gotRemote) return
 
         if (isMountedRef.current) {
           if (record) {
@@ -83,6 +99,7 @@ export function useUserData<T>(
 
     return () => {
       isMountedRef.current = false
+      unsubscribe()
     }
   }, [pageId, componentId, initialData, isDbReady, siteId])
 
