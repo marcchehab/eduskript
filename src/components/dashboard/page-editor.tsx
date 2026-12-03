@@ -125,6 +125,10 @@ const SHOW_SKRIPT_AI_EDIT = false
 
 const STALE_MESSAGE = 'This page was changed elsewhere since this editor loaded. Copy any unsaved text, then reload to get the latest version.'
 
+// Shown when the skript isn't placed on one of the viewer's own sites: exam
+// assignments (ExamState) are stored per site, so Assign/Open can't work.
+const EXAM_NOT_PLACED_MESSAGE = 'Place this skript on your site first (Site Builder). Assignments belong to a site, so nothing can be opened until it is placed.'
+
 export function PageEditor({ skript, page, canEdit, userPermissions, currentUserId, placed, site, baseVersion, frontPage, skriptFrontPage }: PageEditorProps) {
   const isFrontPage = !!frontPage
   // Front page: created on first save, so the id can appear later.
@@ -401,7 +405,8 @@ export function PageEditor({ skript, page, canEdit, userPermissions, currentUser
   const handleExamStateChange = async (classId: string, state: ExamLifecycleState) => {
     const prev = examStates[classId] ?? 'hidden'
     if (!site?.ownedByViewer) {
-      console.error('Exam state: this skript is not placed on one of your sites')
+      // The stepper is disabled in this case; this guards any other caller.
+      alert.showError(EXAM_NOT_PLACED_MESSAGE, 'Cannot assign')
       return
     }
     setExamStates(s => ({ ...s, [classId]: state }))
@@ -411,10 +416,14 @@ export function PageEditor({ skript, page, canEdit, userPermissions, currentUser
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ classId, state, siteId: site?.id }),
       })
-      if (!r.ok) throw new Error('failed')
+      if (!r.ok) {
+        const j = await r.json().catch(() => null)
+        throw new Error(j?.error || 'Could not change the assessment state.')
+      }
     } catch (error) {
       console.error('Error setting exam state:', error)
       setExamStates(s => ({ ...s, [classId]: prev }))
+      alert.showError(error instanceof Error ? error.message : 'Could not change the assessment state.')
     }
   }
 
@@ -1199,6 +1208,27 @@ export function PageEditor({ skript, page, canEdit, userPermissions, currentUser
                               Hidden = not assigned · Closed = visible, no entry yet · Lobby = waiting room · Open = students can take it.
                             </DialogDescription>
                           </DialogHeader>
+                          {/* Assignments are stored per site (ExamState.siteId), so
+                              nothing can be assigned until the skript is on one of the
+                              teacher's own sites. We don't auto-place: that would need
+                              a site choice. Draft page/skript: the /exam route only
+                              serves published pages (getPublishedPage), hence the 404 hint. */}
+                          {!site?.ownedByViewer ? (
+                            <p className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+                              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                              <span>
+                                {EXAM_NOT_PLACED_MESSAGE}{' '}
+                                <Link href={siteBuilderHref} className="underline underline-offset-2">Open the site builder</Link>
+                              </span>
+                            </p>
+                          ) : (!page.isPublished || !skript.isPublished) && (
+                            <p className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+                              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                              <span>
+                                This {!skript.isPublished ? 'skript' : 'page'} is a draft. Students will get a 404 until you publish it.
+                              </span>
+                            </p>
+                          )}
                           <div className="flex flex-col gap-2">
                             {teacherClasses.map((cls) => (
                               <div key={cls.id} className="flex items-center justify-between gap-3">
@@ -1206,6 +1236,7 @@ export function PageEditor({ skript, page, canEdit, userPermissions, currentUser
                                 <ExamStateStepper
                                   value={examStates[cls.id] ?? 'hidden'}
                                   onChange={(state) => handleExamStateChange(cls.id, state)}
+                                  disabled={!site?.ownedByViewer}
                                 />
                               </div>
                             ))}
