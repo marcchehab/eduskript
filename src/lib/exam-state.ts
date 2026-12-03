@@ -111,3 +111,73 @@ export function examClassActivityWhere(pageId: string, siteIds?: string[]): Pris
     ],
   }
 }
+
+export interface OpenExamAssignment {
+  pageId: string
+  siteId: string
+  state: 'lobby' | 'open'
+  title: string
+  examSettings: unknown
+}
+
+interface AssignmentRow {
+  pageId: string
+  siteId: string
+  studentId: string | null
+  state: string
+  page: { title: string; examSettings: unknown }
+}
+
+/**
+ * Pure part of listOpenExamsForStudent: applies the same precedence as
+ * resolveExamStateDetail per (page, site) — student override wins, else the
+ * most-open class row — then keeps lobby/open and drops pairs already handed in
+ * (`submitted` holds pageSiteKey-style `${pageId}\0${siteId}` keys). Legacy rows
+ * with siteId '' are dropped: they resolve to no /exam URL. O(rows).
+ */
+export function pickOpenExams(rows: AssignmentRow[], submitted: Set<string>): OpenExamAssignment[] {
+  const byKey = new Map<string, { override: AssignmentRow | null; best: AssignmentRow | null }>()
+  for (const r of rows) {
+    if (!r.siteId) continue
+    const key = `${r.pageId}\u0000${r.siteId}`
+    const e = byKey.get(key) ?? { override: null, best: null }
+    if (r.studentId) e.override = r
+    else if (!e.best || RANK[normalize(r.state)] > RANK[normalize(e.best.state)]) e.best = r
+    byKey.set(key, e)
+  }
+  const out: OpenExamAssignment[] = []
+  for (const [key, e] of byKey) {
+    const row = e.override ?? e.best
+    if (!row || submitted.has(key)) continue
+    const state = normalize(row.state)
+    if (state !== 'lobby' && state !== 'open') continue
+    out.push({ pageId: row.pageId, siteId: row.siteId, state, title: row.page.title, examSettings: row.page.examSettings })
+  }
+  return out
+}
+
+/**
+ * Assessments currently in lobby/open for a student (per site) that they have
+ * not handed in. One query for the student's override rows + their classes'
+ * class-level rows; only published pages in published skripts (the /exam route
+ * 404s otherwise). Does not check that the skript is still placed on the site —
+ * an unplaced one still lists but its link 404s.
+ */
+export async function listOpenExamsForStudent(
+  studentId: string,
+  submitted: Set<string>,
+): Promise<OpenExamAssignment[]> {
+  // No state filter: a closed/hidden student override must still mask an open
+  // class row, so every applicable row is needed for the precedence.
+  const rows = await prisma.examState.findMany({
+    where: {
+      page: { isPublished: true, skript: { isPublished: true } },
+      OR: [
+        { studentId },
+        { studentId: null, class: { memberships: { some: { studentId } } } },
+      ],
+    },
+    select: { pageId: true, siteId: true, studentId: true, state: true, page: { select: { title: true, examSettings: true } } },
+  })
+  return pickOpenExams(rows, submitted)
+}

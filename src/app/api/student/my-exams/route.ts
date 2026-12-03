@@ -5,6 +5,10 @@
  * frozen return snapshot; legacy returns without a snapshot are recomputed live
  * (one computeExamGrades call per such page, same fallback as .../my-grade).
  *
+ * Also returns `open`: assessments assigned to the student's classes (or to
+ * them by override) that are in lobby/open on a site and not yet handed in
+ * there — from ExamState via listOpenExamsForStudent (src/lib/exam-state.ts).
+ *
  * GET /api/student/my-exams
  *
  * Site scoping: one row per (page, site) submission — the same exam taken on
@@ -19,6 +23,7 @@ import { computeExamGrades } from '@/lib/scoring/aggregate'
 import { getCurrentReturnsForStudent, pageSiteKey } from '@/lib/scoring/return-state'
 import { getExamUrl } from '@/lib/scoring/auth'
 import { assessmentKind, type ExamSettings } from '@/lib/seb'
+import { listOpenExamsForStudent } from '@/lib/exam-state'
 
 export async function GET() {
   try {
@@ -72,7 +77,18 @@ export async function GET() {
       }
     }))
 
-    return NextResponse.json({ exams })
+    const submittedKeys = new Set(submissions.map((s) => pageSiteKey(s.pageId, s.siteId)))
+    const openRows = await listOpenExamsForStudent(studentId, submittedKeys)
+    const open = (await Promise.all(openRows.map(async (o) => ({
+      pageId: o.pageId,
+      siteId: o.siteId,
+      title: o.title,
+      kind: assessmentKind(o.examSettings as Partial<ExamSettings> | null),
+      state: o.state,
+      examUrl: await getExamUrl(o.pageId, o.siteId),
+    })))).filter((o) => o.examUrl !== null)
+
+    return NextResponse.json({ exams, open })
   } catch (error) {
     console.error('[student/my-exams] GET failed:', error)
     return NextResponse.json({ error: 'Failed to load exams' }, { status: 500 })
