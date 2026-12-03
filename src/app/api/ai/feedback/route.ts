@@ -389,7 +389,14 @@ export async function POST(request: Request) {
     }
     userContent.push(...solutionParts)
     userContent.push(
-      { type: 'text', text: 'My work on this exercise. Please give me feedback.' },
+      {
+        type: 'text',
+        // The image holds only the strokes since the previous h1/h2/h3
+        // (ai-feedback.tsx), so under an h3 it shows that part alone.
+        text: context.part
+          ? `My work on part "${context.part}" of this exercise (only this part). Please give me feedback on it.`
+          : 'My work on this exercise. Please give me feedback.',
+      },
       { type: 'image_url', image_url: { url: image } }
     )
 

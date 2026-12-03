@@ -56,7 +56,7 @@ export function stableHeadingSlug(text: string): string {
  *   SAME section still shifts it. Renaming the scope heading changes it.
  * - the `-end` sentinel: `<id>-end`. Block ids end in `#<n>`, so a sentinel id
  *   never equals another block id.
- * Heading ids keep the `h1-`/`h2-` prefix that ai-feedback.tsx selects on.
+ * Heading ids keep the `h1-`/`h2-`/`h3-` prefix that ai-feedback.tsx selects on.
  *
  * LEGACY IDS (before 2026-11-19, still stored by most strokes): `h2-<rehype-slug
  * id>`, `callout-<n>` / `pre-<n>` / `editor-<n>` / `figure-<n>` / `table-<n>` /

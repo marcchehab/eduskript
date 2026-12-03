@@ -449,11 +449,22 @@ For work that has no single correct answer to diff against — a derivation writ
 ```
 
 - `points="4"` — the section is graded by hand. On an assessment page the student's strokes in the section are saved as the answer when they hand in. When you grade, you see their strokes on the page, the attached image, the section's `<solution>` blocks and a score field.
-- `ai` — students get a button for AI feedback: their strokes above the tag (back to the previous h1/h2) are sent to a vision model as an image, together with that markdown and your `prompt`. Nothing below the tag is sent, so an example answer can go right after it.
+- `ai` — students get a button for AI feedback: their strokes above the tag (back to the previous h1, h2 or h3) are sent to a vision model as an image, together with the markdown from the previous h1/h2 down to the tag and your `prompt`. Nothing below the tag is sent, so an example answer can go right after it.
 - `points` and `ai` together — the AI also suggests points. You see them as "AI" in the score field and can keep or override them.
 - Without `ai` there is no AI button. Students can still attach a photo (work on paper) or paste a screenshot.
 
-The image a student sends or attaches is saved as their answer, also when the AI does not respond.
+The image a student sends or attaches is saved as their answer, also when the AI does not respond. If they already got AI feedback, that image and feedback stay the answer at hand-in; strokes added later are still on the page.
+
+Several parts under one exercise: give each part an h3 and its own tag. The answer of each tag is the strokes since the previous h1, h2 or h3, so the parts don't overlap. The AI still reads the whole h2 exercise text, and the grading view sums the points per h2.
+
+```markdown
+## Exercise 3
+...
+### a)
+<assess points="2" />
+### b)
+<assess points="3" />
+```
 
 Attributes:
 

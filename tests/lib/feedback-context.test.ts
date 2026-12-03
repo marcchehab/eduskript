@@ -307,4 +307,15 @@ describe('<assess> tags', () => {
     expect(ctx.sectionMarkdown).not.toContain('secret')
     expect(ctx.sectionMarkdown).toContain('More')
   })
+
+  it('names the h3 part the tag sits under, keeping the h2 text as context', () => {
+    const md = '## Aufgabe 1\nIntro\n### a)\nFirst\n<assess ai points="2" />\n### b)\nSecond\n```\n### not a heading\n```\n<assess ai points="2" />\n## Aufgabe 2\n<assess ai />'
+    const a = extractFeedbackContext(md, null, 0)!
+    const b = extractFeedbackContext(md, null, 1)!
+    expect(a.part).toBe('a)')
+    expect(b.part).toBe('b)')
+    expect(b.sectionMarkdown).toContain('Intro')
+    expect(b.sectionMarkdown).toContain('First')
+    expect(extractFeedbackContext(md, null, 2)!.part).toBeNull()
+  })
 })

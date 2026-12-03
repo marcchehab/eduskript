@@ -157,4 +157,21 @@ describe('<ai-feedback>', () => {
     })
     expect(store.get('page-1:ai-feedback-a3')).toMatchObject({ image: 'data:image/jpeg;base64,PHOTO', imageSource: 'upload' })
   })
+
+  it('hand-in keeps a received AI feedback (and the image it was given)', async () => {
+    const before = { feedback: 'Gut gemacht.', image: 'data:image/jpeg;base64,SENT', marks: [], savedAt: 1, imageSource: 'strokes' }
+    store.set('page-1:ai-feedback-a4', before)
+    renderPng.mockReturnValue({ dataUrl: 'data:image/png;base64,AAAA' })
+    render(
+      <div id="paper">
+        <AIFeedback pageId="page-1" feedbackId="a4" />
+      </div>
+    )
+    const detail: AssessCaptureDetail = { waitFor: [] }
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(ASSESS_CAPTURE_EVENT, { detail }))
+      await Promise.all(detail.waitFor)
+    })
+    expect(store.get('page-1:ai-feedback-a4')).toEqual(before)
+  })
 })

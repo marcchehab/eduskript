@@ -449,11 +449,22 @@ Für Arbeiten ohne eine einzige richtige Antwort zum Vergleichen — eine Herlei
 ```
 
 - `points="4"` — du bewertest den Abschnitt von Hand. Auf einer Assessment-Seite werden die Striche des Schülers im Abschnitt bei der Abgabe als Antwort gespeichert. Beim Bewerten siehst du seine Striche auf der Seite, das angehängte Bild, die `<solution>`-Blöcke des Abschnitts und ein Punktefeld.
-- `ai` — Schüler bekommen einen Button für KI-Feedback: Ihre Striche oberhalb des Tags (bis zur vorangehenden h1/h2) gehen als Bild an ein Vision-Modell, zusammen mit diesem Markdown und deinem `prompt`. Nichts unterhalb des Tags wird gesendet, eine Beispielantwort kann also direkt danach stehen.
+- `ai` — Schüler bekommen einen Button für KI-Feedback: Ihre Striche oberhalb des Tags (bis zur vorangehenden h1, h2 oder h3) gehen als Bild an ein Vision-Modell, zusammen mit dem Markdown von der vorangehenden h1/h2 bis zum Tag und deinem `prompt`. Nichts unterhalb des Tags wird gesendet, eine Beispielantwort kann also direkt danach stehen.
 - `points` und `ai` zusammen — die KI schlägt zusätzlich Punkte vor. Du siehst sie als «AI» im Punktefeld und kannst sie übernehmen oder überschreiben.
 - Ohne `ai` gibt es keinen KI-Button. Schüler können trotzdem ein Foto (Arbeit auf Papier) anhängen oder einen Screenshot einfügen.
 
-Das Bild, das ein Schüler sendet oder anhängt, wird als seine Antwort gespeichert, auch wenn die KI nicht antwortet.
+Das Bild, das ein Schüler sendet oder anhängt, wird als seine Antwort gespeichert, auch wenn die KI nicht antwortet. Hat er schon KI-Feedback bekommen, bleiben dieses Bild und das Feedback bei der Abgabe die Antwort; später ergänzte Striche sind weiterhin auf der Seite.
+
+Mehrere Teilaufgaben unter einer Aufgabe: Gib jeder Teilaufgabe eine h3 und ein eigenes Tag. Die Antwort eines Tags sind die Striche seit der vorangehenden h1, h2 oder h3, die Teile überlappen also nicht. Die KI liest weiterhin den ganzen Aufgabentext der h2, und die Bewertung summiert die Punkte pro h2.
+
+```markdown
+## Aufgabe 3
+...
+### a)
+<assess points="2" />
+### b)
+<assess points="3" />
+```
 
 Attribute:
 

@@ -1,8 +1,8 @@
 'use client'
 
 /**
- * <assess> / <ai-feedback> — the answer to an h2 section's exercise
- * (handwriting/drawings on the page, or a photo/screenshot), with optional
+ * <assess> / <ai-feedback> — the answer to an exercise (handwriting/drawings
+ * on the page since the previous h1/h2/h3, or a photo/screenshot), with optional
  * student-triggered AI feedback. `<ai-feedback …>` = `<assess ai …>`
  * (markdown-components.tsx passes `ai`). Without `ai` there is no AI button;
  * students can still attach a photo/screenshot, and their strokes are the
@@ -13,8 +13,11 @@
  * they attach one without AI, and on hand-in: hand-in-button.tsx dispatches
  * `eduskript:assess-capture`, and every tag renders its section's strokes to
  * an image and saves it — unless the record holds an attached photo/screenshot
- * (imageSource 'upload'), which then stays the answer. No strokes = nothing
- * saved on hand-in.
+ * (imageSource 'upload') or a received AI feedback; then the record stays as
+ * is (overwriting it would drop the feedback the teacher should see, and its
+ * marks belong to the image that was sent). Strokes drawn after that feedback
+ * are only in the annotation layer, not in the attached image. No strokes =
+ * nothing saved on hand-in.
  *
  * Grading (`<assess points>`, scoring/components.ts kind 'assess'): in the
  * teacher's grade view this shows the student's saved image + AI feedback
@@ -24,7 +27,7 @@
  *
  * Three input paths:
  * 1. Button: collects the student's own annotation strokes (and content
- *    images) that currently sit between the previous h1/h2 and this component
+ *    images) that currently sit between the previous h1/h2/h3 and this component
  *    (live DOM positions; nothing below the component), renders them to a PNG
  *    (render-strokes-to-png.ts) and sends it.
  * 2. Paste zone: hover/focus the dashed box and press Ctrl+V with a screenshot
@@ -359,7 +362,7 @@ export function AIFeedback({ pageId, feedbackId, label, ai = true }: AIFeedbackP
     }
   }
 
-  /** Button path: strokes between the previous h1/h2 and this component → PNG → send. */
+  /** Button path: strokes between the previous h1/h2/h3 and this component → PNG → send. */
   const handleFeedbackClick = async () => {
     if (busy) return
     if (!pageId) {
@@ -387,7 +390,7 @@ export function AIFeedback({ pageId, feedbackId, label, ai = true }: AIFeedbackP
   }
 
   /**
-   * The student's strokes and images between the previous h1/h2 and this
+   * The student's strokes and images between the previous h1/h2/h3 and this
    * component, rendered to a PNG data URL. null = nothing drawn; undefined =
    * no page/paper element (or no pageId).
    */
@@ -402,17 +405,19 @@ export function AIFeedback({ pageId, feedbackId, label, ai = true }: AIFeedbackP
     const scale = paperRect.width / paperEl.offsetWidth || 1
     const toPaperY = (clientY: number) => (clientY - paperRect.top) / scale
 
-    // Capture bounds: previous h1/h2 (or paper top) → top of this component.
+    // Capture bounds: previous h1/h2/h3 (or paper top) → top of this component.
     // Nothing below the component is included, so an example answer or the
-    // next exercise placed after the button stays out. Must stay in step with
-    // HEADING_RE + the tag-line cutoff in src/lib/ai/feedback-context.ts,
-    // which scopes the markdown sent alongside this image — if the two
-    // disagree, the model is shown strokes from one range and text from
-    // another.
+    // next exercise placed after the button stays out. h3 is a bound so that
+    // `### a)` + `<assess>` and `### b)` + `<assess>` under one h2 don't
+    // capture each other's strokes. h4+ are not bounds. The exercise TEXT the
+    // model gets still starts at the previous h1/h2 (feedback-context.ts
+    // HEADING_RE); the route names the h3 part (`part`) so the model knows the
+    // image only covers it. Headings inside a <flex> get no data-section-id
+    // (heading-section-ids.ts) and are therefore no bound.
     const componentTop = toPaperY(hostEl.getBoundingClientRect().top)
     let yTop = 0
     const yBottom = componentTop
-    for (const el of paperEl.querySelectorAll('[data-section-id^="h1-"], [data-section-id^="h2-"]')) {
+    for (const el of paperEl.querySelectorAll('[data-section-id^="h1-"], [data-section-id^="h2-"], [data-section-id^="h3-"]')) {
       const top = toPaperY(el.getBoundingClientRect().top)
       if (top <= componentTop && top > yTop) yTop = top
     }
@@ -502,7 +507,7 @@ export function AIFeedback({ pageId, feedbackId, label, ai = true }: AIFeedbackP
   useEffect(() => {
     handInCaptureRef.current = async () => {
       if (!storageKey || !pageId) return
-      if (savedRef.current?.imageSource === 'upload') return
+      if (savedRef.current?.imageSource === 'upload' || savedRef.current?.feedback) return
       const png = await captureSection()
       if (png) await saveAnswerImage(png, 'strokes')
     }

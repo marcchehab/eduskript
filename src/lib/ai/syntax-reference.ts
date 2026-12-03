@@ -628,9 +628,11 @@ New: [Atlas](https://atlas.eduskript.org) maps every public Eduskript site.
 \`\`\`
 
 - \`points="N"\` — the section is graded (assessment pages): the teacher sees the student's strokes on the page plus the attached image, the section's \`<solution>\` blocks and a score field. On hand-in the strokes of the section are saved as the answer.
-- \`ai\` — a button students press to get AI feedback: the strokes and images ABOVE the tag, back to the previous h1 or h2 heading, are rendered to an image and sent to a vision model with that markdown and the teacher's \`prompt\`. Nothing below the tag is sent, so an example answer can sit right after it. Students can also paste a screenshot (hover the dashed box, Ctrl+V) or take a picture.
+- \`ai\` — a button students press to get AI feedback: the strokes and images ABOVE the tag, back to the previous h1, h2 or h3 heading, are rendered to an image and sent to a vision model with the markdown from the previous h1/h2 down to the tag and the teacher's \`prompt\`. Nothing below the tag is sent, so an example answer can sit right after it. Students can also paste a screenshot (hover the dashed box, Ctrl+V) or take a picture.
 - \`points\` + \`ai\` — the AI also suggests points; the teacher accepts or overrides them when grading.
 - Without \`ai\` there is no AI button; students can still attach a photo or screenshot.
+
+Sub-parts: give each part an h3 (\`### a)\`, \`### b)\`) and its own \`<assess>\`; each tag's answer is the strokes since the previous h1/h2/h3, so parts don't overlap. Point totals in grading are per h2.
 
 \`<ai-feedback …>\` is an alias of \`<assess ai …>\` and keeps working.
 

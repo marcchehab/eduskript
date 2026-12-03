@@ -11,6 +11,8 @@
  * included, so content placed after the button (an example answer, the next
  * exercise) never reaches the model. H3+ do not bound the context; with
  * several tags under one h2, each later tag sees the earlier ones' text too.
+ * The student's IMAGE is bounded by h3 too (ai-feedback.tsx): its part is
+ * returned as `part` (the h3 heading text) so the model knows what it shows.
  *
  * Other <ai-feedback> blocks in that range are removed entirely (tag and any
  * inner content); the requested tag's own prompt is returned separately.
@@ -60,6 +62,12 @@ export interface FeedbackContext {
   points: number | null
   /** Markdown from the preceding h1/h2 up to the tag, ai-feedback and solution blocks stripped. */
   sectionMarkdown: string
+  /**
+   * Text of the nearest h3 between that h1/h2 and the tag, else null. The
+   * student's image covers only the strokes since the previous h1/h2/h3
+   * (ai-feedback.tsx), so the route tells the model which part it shows.
+   */
+  part: string | null
   /** <solution> blocks linked to this tag, in source order. */
   solutions: LinkedSolution[]
 }
@@ -257,6 +265,15 @@ export function extractFeedbackContext(
     }
   }
 
+  let part: string | null = null
+  for (let i = tag.line; i > start; i--) {
+    const h3 = !inFence[i] && lines[i].match(/^###\s+(\S.*)$/)
+    if (h3) {
+      part = h3[1].trim()
+      break
+    }
+  }
+
   const sectionText = [...lines.slice(start, tag.line), lines[tag.line].slice(0, tag.col)]
     .join('\n')
     // Drop earlier assess/ai-feedback blocks: paired ones with their inner
@@ -275,7 +292,7 @@ export function extractFeedbackContext(
 
   const solutions = linkedSolutionsIn(lines, inFence, tags.map((t) => t.line), tag.line)
 
-  return { ai: isAiTag(tag.tagText), componentId, prompt, solution, points, sectionMarkdown, solutions }
+  return { ai: isAiTag(tag.tagText), componentId, prompt, solution, points, sectionMarkdown, part, solutions }
 }
 
 function tagId(tagText: string): string | null {
