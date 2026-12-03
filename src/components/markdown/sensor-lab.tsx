@@ -16,9 +16,13 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Pencil, X } from 'lucide-react'
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
 import { SENSORS, SENSOR_KEYS, parseSensorList, type Batch, type Row, type SensorKey } from '@/lib/sensor/sensors'
 
-interface Run { id: number; started: number; data: Partial<Record<SensorKey, Row[]>> }
+interface Run { id: number; started: number; name?: string; data: Partial<Record<SensorKey, Row[]>> }
+
+const runName = (r: Run) => r.name || `Run ${r.id}`
 
 // Per sensor and run; beyond this new rows are dropped (~28 min at 60 Hz).
 const MAX_ROWS = 100_000
@@ -41,7 +45,8 @@ export function SensorLab({ sensors }: { sensors?: string }) {
   // Runs are mutated in place (appending ~120 rows per 500 ms); `tick` triggers the re-render.
   const runsRef = useRef<Run[]>([])
   const [, setTick] = useState(0)
-  const [sel, setSel] = useState(-1) // -1 = latest
+  const [selId, setSelId] = useState<number | null>(null) // null = latest
+  const [editId, setEditId] = useState<number | null>(null)
   const storeKey = useRef('')
   const presetKey = preset.join(',')
 
@@ -75,7 +80,7 @@ export function SensorLab({ sensors }: { sensors?: string }) {
       const runs = runsRef.current
       if (ev.status === 'start' || !runs.length) {
         runs.push({ id: (runs.at(-1)?.id ?? 0) + 1, started: Date.now(), data: {} })
-        setSel(-1)
+        setSelId(null)
       }
       // Late batches after 'stop' (POSTs can overtake each other) still belong to the last run.
       const run = runs[runs.length - 1]
@@ -91,13 +96,23 @@ export function SensorLab({ sensors }: { sensors?: string }) {
   }, [token, save])
 
   const runs = runsRef.current
-  const run = sel === -1 ? runs.at(-1) : runs[sel]
-  const runIndex = run ? runs.indexOf(run) : -1
+  const run = (selId != null && runs.find(r => r.id === selId)) || runs.at(-1)
+  const lastId = runs.at(-1)?.id
+  const changed = () => { save(); setTick(n => n + 1) }
 
-  const deleteRun = () => {
-    if (runIndex < 0) return
-    runs.splice(runIndex, 1); setSel(-1); save(); setTick(n => n + 1)
+  const deleteRun = (id: number) => {
+    const i = runs.findIndex(r => r.id === id)
+    if (i < 0) return
+    runs.splice(i, 1)
+    if (selId === id) setSelId(null)
+    changed()
   }
+  const renameRun = (id: number, name: string) => {
+    const r = runs.find(x => x.id === id)
+    if (r) { r.name = name.trim() || undefined; changed() }
+    setEditId(null)
+  }
+  const clearAll = () => { runs.length = 0; setSelId(null); changed() }
 
   return (
     <div className="sensor-lab not-prose my-6 rounded-lg border border-border p-4">
@@ -117,26 +132,57 @@ export function SensorLab({ sensors }: { sensors?: string }) {
           </div>
           {runs.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
-              {runs.map((r, i) => (
-                <button key={r.id} type="button" onClick={() => setSel(i === runs.length - 1 ? -1 : i)}
-                  className={`rounded border px-2 py-0.5 ${i === runIndex ? 'border-primary bg-primary/10' : 'border-border'}`}>
-                  Run {r.id}
-                </button>
-              ))}
-              {!live && run && <button type="button" onClick={deleteRun} className="ml-auto text-xs text-muted-foreground underline">delete run {run.id}</button>}
+              {runs.map(r => {
+                const active = r.id === run?.id
+                const isLive = live && r.id === lastId
+                if (editId === r.id) {
+                  return (
+                    <input key={r.id} autoFocus defaultValue={runName(r)} maxLength={40}
+                      className="w-36 rounded border border-primary bg-background px-2 py-0.5"
+                      onBlur={e => renameRun(r.id, e.currentTarget.value)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') e.currentTarget.blur()
+                        if (e.key === 'Escape') setEditId(null)
+                      }} />
+                  )
+                }
+                return (
+                  <span key={r.id} className={`inline-flex items-center rounded border ${active ? 'border-primary bg-primary/10' : 'border-border'}`}>
+                    <button type="button" onClick={() => setSelId(r.id === lastId ? null : r.id)} onDoubleClick={() => setEditId(r.id)}
+                      title={`Started ${new Date(r.started).toLocaleString()} · double-click to rename`} className="py-0.5 pl-2 pr-1">
+                      {runName(r)}{isLive && ' ●'}
+                    </button>
+                    {active && (
+                      <button type="button" onClick={() => setEditId(r.id)} title="Rename" className="px-1 text-muted-foreground hover:text-foreground">
+                        <Pencil className="h-3 w-3" />
+                      </button>
+                    )}
+                    {!isLive && (
+                      <button type="button" onClick={() => deleteRun(r.id)} title="Delete run" className="pl-0.5 pr-1.5 text-muted-foreground hover:text-destructive">
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </span>
+                )
+              })}
+              {!live && runs.length > 1 && (
+                <ConfirmationDialog title="Delete all runs?" description={`All ${runs.length} runs on this page are deleted from this browser. Download CSV files first if you need them.`}
+                  confirmText="Delete all" variant="destructive" onConfirm={clearAll}
+                  trigger={<button type="button" className="ml-auto text-xs text-muted-foreground underline">clear all</button>} />
+              )}
             </div>
           )}
           {saveFailed && <div className="mt-2 text-xs text-orange-600">Too much data to keep after a reload. Download the CSV files.</div>}
         </div>
       </div>
       {run && SENSOR_KEYS.filter(k => run.data[k]?.length).map(k => (
-        <SensorChart key={`${run.id}-${k}`} sensor={k} rows={run.data[k]!} runId={run.id} />
+        <SensorChart key={`${run.id}-${k}`} sensor={k} rows={run.data[k]!} fileBase={runName(run)} />
       ))}
     </div>
   )
 }
 
-function SensorChart({ sensor, rows, runId }: { sensor: SensorKey; rows: Row[]; runId: number }) {
+function SensorChart({ sensor, rows, fileBase }: { sensor: SensorKey; rows: Row[]; fileBase: string }) {
   const spec = SENSORS[sensor]
   const series = [...spec.cols, ...('magnitude' in spec && spec.magnitude ? ['|v|'] : [])]
   const [hidden, setHidden] = useState<Set<string>>(() => new Set('hidden' in spec ? spec.hidden : []))
@@ -162,7 +208,7 @@ function SensorChart({ sensor, rows, runId }: { sensor: SensorKey; rows: Row[]; 
     const body = rows.map(r => [(r[0]! / 1000).toFixed(3), ...r.slice(1).map(v => (v == null ? '' : String(v)))].join(',')).join('\n')
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([head + '\n' + body + '\n'], { type: 'text/csv' }))
-    a.download = `run${runId}-${sensor}.csv`
+    a.download = `${fileBase.toLowerCase().replace(/[^a-z0-9äöü]+/g, '-').replace(/^-|-$/g, '') || 'run'}-${sensor}.csv`
     a.click()
     URL.revokeObjectURL(a.href)
   }
