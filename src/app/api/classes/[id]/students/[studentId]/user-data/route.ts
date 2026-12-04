@@ -4,6 +4,7 @@
  * GET /api/classes/[classId]/students/[studentId]/user-data
  *   ?pageId={pageId}&siteId={siteId}
  *   &adapters=annotations,code,snaps,quiz-q1
+ *   &handin=1  → also `handin`: the adapters as frozen at the current hand-in
  *
  * Fetch a specific student's user data for teacher viewing.
  *
@@ -158,12 +159,37 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       ? membership.student.name || membership.student.email || '—'
       : membership.student.name || '—'
 
+    // handin=1: the requested adapters as frozen at hand-in (the hand-in route
+    // writes every component's state as kind='handin' checkpoints). Only while
+    // a submission exists: after a teacher "Reopen" the submission is deleted
+    // and the old snapshot would no longer be the student's answer. Latest
+    // hand-in per adapter (a re-hand-in after reopen appends new checkpoints).
+    let handinMap: Record<string, { data: unknown; createdAt: number }> | undefined
+    if (searchParams.get('handin') === '1') {
+      const submission = await prisma.examSubmission.findFirst({
+        where: { pageId, studentId, siteId: siteId! },
+        select: { submittedAt: true },
+      })
+      if (submission) {
+        const exact = adapters.filter(a => a !== 'quiz')
+        const rows = await prisma.userDataCheckpoint.findMany({
+          where: { userId: studentId, siteId: siteId!, pageId, kind: 'handin', componentId: { in: exact } },
+          orderBy: { createdAt: 'desc' },
+          distinct: ['componentId'],
+          select: { componentId: true, payload: true, createdAt: true },
+        })
+        handinMap = {}
+        for (const r of rows) handinMap[r.componentId] = { data: r.payload, createdAt: r.createdAt.getTime() }
+      }
+    }
+
     return NextResponse.json({
       studentId,
       displayName,
       pseudonym: membership.student.studentPseudonym,
       data: dataMap,
       updatedAt: updatedAtMap,
+      ...(handinMap ? { handin: handinMap } : {}),
     })
   } catch (error) {
     console.error('[classes/students/user-data] Error:', error)

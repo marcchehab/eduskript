@@ -931,31 +931,37 @@ export function createMarkdownComponents(
       )
     }
 
+    // Stroke anchor (rehypeHeadingSectionIds): a stable wrapper div, so
+    // annotation SVGs portaled into it survive Question re-renders.
+    const sectionId = (props['data-section-id'] ?? props['dataSectionId']) as string | undefined
+    const dynamicHeight = (props['data-dynamic-height'] ?? props['dataDynamicHeight']) as string | undefined
     return (
-      <Question
-        id={id}
-        pageId={pageId}
-        type={type}
-        showFeedback={showFeedback}
-        feedback={feedback}
-        attempts={attempts}
-        minValue={minValue}
-        maxValue={maxValue}
-        step={step}
-        minLabel={minLabel}
-        maxLabel={maxLabel}
-        gateAt={gateAt}
-        expected={expected ?? plainExpected}
-        tolerance={tolerance}
-        window={window_}
-        points={points}
-        ignoreCase={ignoreCase}
-        ignoreWhitespace={ignoreWhitespace}
-        sourceLineStart={(props['data-source-line-start'] ?? props['dataSourceLineStart']) as string | undefined}
-        sourceLineEnd={(props['data-source-line-end'] ?? props['dataSourceLineEnd']) as string | undefined}
-      >
-        {children}
-      </Question>
+      <div data-section-id={sectionId} data-dynamic-height={dynamicHeight}>
+        <Question
+          id={id}
+          pageId={pageId}
+          type={type}
+          showFeedback={showFeedback}
+          feedback={feedback}
+          attempts={attempts}
+          minValue={minValue}
+          maxValue={maxValue}
+          step={step}
+          minLabel={minLabel}
+          maxLabel={maxLabel}
+          gateAt={gateAt}
+          expected={expected ?? plainExpected}
+          tolerance={tolerance}
+          window={window_}
+          points={points}
+          ignoreCase={ignoreCase}
+          ignoreWhitespace={ignoreWhitespace}
+          sourceLineStart={(props['data-source-line-start'] ?? props['dataSourceLineStart']) as string | undefined}
+          sourceLineEnd={(props['data-source-line-end'] ?? props['dataSourceLineEnd']) as string | undefined}
+        >
+          {children}
+        </Question>
+      </div>
     )
   }
 

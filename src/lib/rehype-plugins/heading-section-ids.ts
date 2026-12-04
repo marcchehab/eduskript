@@ -38,6 +38,7 @@ export function stableHeadingSlug(text: string): string {
  * - figure (images)
  * - table (tables)
  * - flex (side-by-side layout container) - subsumes its descendants
+ * - question (quiz cards) - dynamic height
  * - solution - end sentinel only (see below)
  * - other top-level blocks: p, ul/ol, h4-h6, blockquote, div (`p@<scope>#n`,
  *   `list@…`, `h4@…`, `quote@…`, `block@…`; no legacy id)
@@ -145,13 +146,13 @@ export function rehypeHeadingSectionIds() {
     const anchor = (
       node: Element,
       sectionId: string,
-      legacyId: string,
+      legacyId: string | undefined,
       index: number | undefined,
       parent: Element | Root | undefined,
       dynamic: boolean,
     ) => {
       node.properties['data-section-id'] = sectionId
-      legacyIds[legacyId] = sectionId
+      if (legacyId) legacyIds[legacyId] = sectionId
       if (dynamic) {
         node.properties['data-dynamic-height'] = 'true'
         if (parent && typeof index === 'number') inserts.push({ parent, index, sectionId, legacyId })
@@ -246,6 +247,21 @@ export function rehypeHeadingSectionIds() {
       // Tables
       if (node.tagName === 'table') {
         anchor(node, blockId('table'), `table-${counters.table++}`, index, p, false)
+        return
+      }
+
+      // Quiz questions (since 2026-12-04, no legacy id): `question@<scope>#n`,
+      // dynamic height (feedback, score badge, grading fields appear below
+      // the answers). Without this a stroke on a question title anchored to
+      // the next anchor BELOW (pickAnchorElement), so anything between —
+      // e.g. the teacher's grading fields vs the student's smaller score
+      // badge — shifted it between views. The Question component puts the
+      // id on its wrapper div (markdown-components.tsx). Existing strokes
+      // keep their stored anchor.
+      if (node.tagName === 'question') {
+        if (!(p?.type === 'element' && p.tagName === 'p')) {
+          anchor(node, blockId('question'), undefined, index, p, true)
+        }
         return
       }
 
