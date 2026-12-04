@@ -1338,6 +1338,13 @@ article.prose-theme > div > :first-child {
   line-height: 1.7142857;
 }
 
+/* Column widths set with the table gizmo (<colgroup><col style="width: N%">):
+   fixed layout, so the widths are applied as written. With auto layout they
+   are only hints and long cell content widens its column anyway. */
+.prose-theme table:has(> colgroup > col[style*="width"]) {
+  table-layout: fixed;
+}
+
 .prose-theme thead {
   @apply border-b border-border;
 }

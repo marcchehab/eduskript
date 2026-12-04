@@ -6,14 +6,14 @@ import {
   type PointerEvent as ReactPointerEvent, type ReactNode,
 } from 'react'
 import {
-  AlignCenter, AlignLeft, AlignRight, BetweenHorizontalEnd, BetweenHorizontalStart, BetweenVerticalEnd,
-  BetweenVerticalStart, PanelTop, Table2, TableCellsMerge, TableCellsSplit, Trash2,
+  AlignCenter, AlignLeft, AlignRight, PanelTop, Table2, TableCellsMerge, TableCellsSplit, Trash2,
 } from 'lucide-react'
 import {
   cellAt, cellCovering, cellDisplayText, deleteColumn, deleteRow, findTable, insertColumn, insertRow, layout,
-  mergeCells, mergeRect, setCellText, setColumnAlign, setColumnWidths, setHeader, splitCell, writeTable,
+  mergeCells, mergeRect, setCellText, setCellsAlign, setColumnAlign, setColumnWidths, setHeader, splitCell, writeTable,
   type Align, type PlacedCell, type TableModel,
 } from '@/lib/table-source'
+import { InsertRowAbove, InsertRowBelow, InsertColumnLeft, InsertColumnRight } from './table-icons'
 import type { SourceRewrite } from './question-gizmo'
 
 /** Source position of a cell: row in the model, index within the row's cells. */
@@ -114,11 +114,15 @@ function CellTextarea({ api, pos }: { api: CellApi; pos: Pos }) {
       ref={ref}
       value={api.draft}
       rows={1}
+      cols={1}
+      // w-0 + min-w-full: the textarea adds no width of its own to the column
+      // (raw markdown is usually longer than the rendered text), it fills the
+      // cell as rendered and wraps.
       aria-label="Cell text (markdown)"
       onChange={(e) => api.setDraft(e.target.value)}
       onKeyDown={(e) => api.onKeyDown(e, pos)}
       onBlur={(e) => api.onBlur(e, pos)}
-      className="block w-full min-w-[3rem] resize-none overflow-hidden border-0 bg-transparent p-0 font-mono text-[0.9em] leading-snug text-foreground outline-none"
+      className="block w-0 min-w-full [text-align:inherit] resize-none overflow-hidden border-0 bg-transparent p-0 font-mono text-[0.9em] leading-snug text-foreground outline-none"
     />
   )
 }
@@ -382,7 +386,7 @@ export function TableGizmo({ line, rewrite, getSource, children, ...tableProps }
   const showBar = !!model && !!active && !!anchorCell
 
   return (
-    <div ref={wrapperRef} className="relative" data-table-gizmo="" data-interactive="" onClickCapture={onClickCapture}>
+    <div ref={wrapperRef} className="group/table relative" data-table-gizmo="" data-interactive="" onClickCapture={onClickCapture}>
       {showBar && (
         <TableBar
           model={model!}
@@ -396,15 +400,21 @@ export function TableGizmo({ line, rewrite, getSource, children, ...tableProps }
       <CellContext.Provider value={api}>
         <table ref={setTableEl} {...tableProps}>{children}</table>
       </CellContext.Provider>
-      {showBar && tableEl && (
+      {/* Column resize handles: on every editable table, also before a cell
+          was clicked (visible on hover). A resize without an active cell
+          targets the first cell, so the bar opens there afterwards. */}
+      {!!model && tableEl && (
         <ColumnResizer
           table={tableEl}
-          model={model!}
+          model={model}
           rowOffset={rowOffset}
-          onResize={(widths) => applyOp(
-            (m) => setColumnWidths(m, widths),
-            (cell) => [cell.r, cell.c],
-          )}
+          onResize={(widths, tableWidth) => {
+            if (!activeRef.current) activeRef.current = { row: 0, index: 0 }
+            applyOp(
+              (m) => setColumnWidths(m, widths, tableWidth),
+              (cell) => [cell.r, cell.c],
+            )
+          }}
         />
       )}
     </div>
@@ -469,20 +479,20 @@ function TableBar({ model, cell, rect, converted, notice, applyOp }: {
     >
       <Table2 className="mr-0.5 h-3.5 w-3.5 shrink-0" />
       <BarButton label="Insert row above" onClick={() => applyOp((m, x) => insertRow(m, x, 'above'), (x) => [x.r + 1, x.c])}>
-        <BetweenHorizontalStart className="h-3.5 w-3.5" />
+        <InsertRowAbove className="h-[18px] w-[18px]" />
       </BarButton>
       <BarButton label="Insert row below" onClick={() => applyOp((m, x) => insertRow(m, x, 'below'), (x) => [x.r, x.c])}>
-        <BetweenHorizontalEnd className="h-3.5 w-3.5" />
+        <InsertRowBelow className="h-[18px] w-[18px]" />
       </BarButton>
       <BarButton label="Delete row" disabled={nRows <= cell.rowspan} onClick={() => applyOp(deleteRow, (x) => [x.r, x.c])}>
         <Trash2 className="h-3.5 w-3.5" /><span>Row</span>
       </BarButton>
       {sep}
       <BarButton label="Insert column left" onClick={() => applyOp((m, x) => insertColumn(m, x, 'left'), (x) => [x.r, x.c + 1])}>
-        <BetweenVerticalStart className="h-3.5 w-3.5" />
+        <InsertColumnLeft className="h-[18px] w-[18px]" />
       </BarButton>
       <BarButton label="Insert column right" onClick={() => applyOp((m, x) => insertColumn(m, x, 'right'), (x) => [x.r, x.c])}>
-        <BetweenVerticalEnd className="h-3.5 w-3.5" />
+        <InsertColumnRight className="h-[18px] w-[18px]" />
       </BarButton>
       <BarButton label="Delete column" disabled={nCols <= cell.colspan} onClick={() => applyOp(deleteColumn, (x, _b, after) => [x.r, Math.min(x.c, layout(after).nCols - 1)])}>
         <Trash2 className="h-3.5 w-3.5" /><span>Column</span>
@@ -491,13 +501,22 @@ function TableBar({ model, cell, rect, converted, notice, applyOp }: {
       {(['left', 'center', 'right'] as const).map((a) => {
         const Icon = a === 'left' ? AlignLeft : a === 'center' ? AlignCenter : AlignRight
         const on = align === a
+        // Pipe tables align whole columns (all markdown can express); HTML
+        // tables align the selected cells, or the active cell (Word's behavior).
+        const perCell = model.kind === 'html'
+        const what = perCell ? (rect ? 'cells' : 'cell') : 'column'
         return (
           <BarButton
             key={a}
-            label={`Align column ${a}`}
-            title={on ? `Aligned ${a}. Click to reset.` : `Align column ${a}`}
+            label={`Align ${what} ${a}`}
+            title={on ? `Aligned ${a}. Click to reset.` : `Align ${what} ${a}`}
             active={on}
-            onClick={() => applyOp((m, x) => setColumnAlign(m, x, on ? null : a), (x) => [x.r, x.c])}
+            onClick={() => applyOp(
+              (m, x) => perCell
+                ? setCellsAlign(m, rect ?? [x.r, x.c, x.r, x.c], on ? null : a)
+                : setColumnAlign(m, x, on ? null : a),
+              (x) => [x.r, x.c],
+            )}
           >
             <Icon className="h-3.5 w-3.5" />
           </BarButton>
@@ -536,15 +555,19 @@ function TableBar({ model, cell, rect, converted, notice, applyOp }: {
 }
 
 /**
- * Drag handles on the inner column borders. Dropping a border sets every
- * column's width as a percentage of the table width (measured from the
- * rendered cells), which converts a pipe table to HTML.
+ * Drag handles on every column border, the outer right one included. A border
+ * sets the width of the column to its left; columns to its right keep their
+ * width, so the table's width changes (Word's behavior); once the table fills
+ * its container, the column to the right gives up the space instead. On drop every column
+ * width is written as % of the table and the table width as % of its
+ * container (measured from the rendered cells); a pipe table becomes HTML.
  */
 function ColumnResizer({ table, model, rowOffset, onResize }: {
   table: HTMLTableElement
   model: TableModel
   rowOffset: number
-  onResize: (widths: string[]) => void
+  /** tableWidth: the table's width as % of its container (`80%`). */
+  onResize: (widths: string[], tableWidth?: string) => void
 }) {
   const [edges, setEdges] = useState<number[] | null>(null)
   const [box, setBox] = useState<{ top: number; height: number; left: number; width: number } | null>(null)
@@ -586,10 +609,24 @@ function ColumnResizer({ table, model, rowOffset, onResize }: {
     e.currentTarget.setPointerCapture(e.pointerId)
     setDrag({ index, startX: e.clientX, dx: 0 })
   }
+  const last = edges.length - 1
+  // The outer right border may move up to the container's right edge.
+  const containerWidth = () => table.parentElement!.getBoundingClientRect().width - box.left
+  // Word-like: a border sets the width of the column to its left; the columns
+  // to its right keep their width and move, so the table grows or shrinks.
+  // Limits: the column stays >= MIN, the table stays within its container.
+  // Once the table fills its container, widening a column takes the space
+  // from the column to its right (down to MIN); the outer border then stops.
+  const colWidths = edges.map((x, i) => x - (i === 0 ? 0 : edges[i - 1]))
+  const room = () => Math.max(0, containerWidth() - edges[last])
   const clampDx = (index: number, dx: number) => {
-    const left = index === 0 ? 0 : edges[index - 1]
-    const right = edges[index + 1]
-    return Math.max(left + MIN - edges[index], Math.min(right - MIN - edges[index], dx))
+    const fromRight = index < last ? colWidths[index + 1] - MIN : 0
+    return Math.max(MIN - colWidths[index], Math.min(room() + Math.max(0, fromRight), dx))
+  }
+  /** Column widths after moving border `index` by (clamped) `dx`. */
+  const resized = (index: number, dx: number) => {
+    const grow = dx > 0 ? Math.min(dx, room()) : dx
+    return colWidths.map((w, i) => (i === index ? w + dx : i === index + 1 ? w - (dx - grow) : w))
   }
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!drag) return
@@ -600,23 +637,23 @@ function ColumnResizer({ table, model, rowOffset, onResize }: {
     const { index, dx } = drag
     setDrag(null)
     if (Math.abs(dx) < 2) return
-    const moved = edges.map((x, i) => (i === index ? x + dx : x))
-    const widths = moved.map((x, i) => x - (i === 0 ? 0 : moved[i - 1]))
+    const widths = resized(index, dx)
     const total = widths.reduce((a, b) => a + b, 0)
-    onResize(widths.map((w) => `${Math.round((w / total) * 1000) / 10}%`))
+    const pct = (v: number, of: number) => `${Math.round((v / of) * 1000) / 10}%`
+    // Column widths are % of the table, the table's width is % of its container.
+    onResize(widths.map((w) => pct(w, total)), pct(total, containerWidth()))
   }
 
   return (
     <>
-      {edges.slice(0, -1).map((x, i) => {
-        const at = x + (drag?.index === i ? drag.dx : 0)
+      {(drag ? resized(drag.index, drag.dx).reduce<number[]>((acc, w) => [...acc, (acc.at(-1) ?? 0) + w], []) : edges).map((at, i) => {
         return (
           <div
             key={i}
             role="separator"
             aria-orientation="vertical"
-            aria-label={`Resize column ${i + 1}`}
-            title="Drag to set the column width (converts to an HTML table)"
+            aria-label={i === last ? 'Resize table' : `Resize column ${i + 1}`}
+            title="Drag to set the width of the column to the left (converts to an HTML table)"
             onPointerDown={onPointerDown(i)}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
@@ -625,7 +662,10 @@ function ColumnResizer({ table, model, rowOffset, onResize }: {
             style={{ top: box.top, height: box.height, left: box.left + at }}
             data-column-resizer=""
           >
-            <div className={`mx-auto h-full w-0.5 ${drag?.index === i ? 'bg-primary' : 'bg-transparent group-hover:bg-primary/50'}`} />
+            {/* Hovering the table hints every handle as a thin dashed line
+                (not part of the table's own borders); the handle under the
+                pointer and the one being dragged are solid. */}
+            <div className={`mx-auto h-full w-0 border-l-2 ${drag?.index === i ? 'border-solid border-primary' : 'border-dashed border-transparent group-hover/table:border-primary/30 group-hover:border-solid group-hover:border-primary/60'}`} />
           </div>
         )
       })}

@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import {
+  withStyleWidth,
   findTable, layout, cellAt, editTable, setCellText, serializeTable, cellDisplayText, cellSourceText,
-  insertRow, deleteRow, insertColumn, deleteColumn, setColumnAlign, setHeader, mergeCells, mergeRect,
+  insertRow, deleteRow, insertColumn, deleteColumn, setColumnAlign, setCellsAlign, setHeader, mergeCells, mergeRect,
   splitCell, setColumnWidths, needsHtml, type TableModel,
 } from '@/lib/table-source'
 
@@ -338,5 +339,24 @@ describe('HTML tables', () => {
     const m = findTable('<table>\n<caption>Cap</caption>\n<tr><td>a<td>b\n</table>', 1)!
     expect(m.rows[0].map((c) => c.text)).toEqual(['a', 'b'])
     expect(serializeTable(m)).toBe('<table>\n<caption>Cap</caption>\n<tbody>\n<tr><td>a</td><td>b</td></tr>\n</tbody>\n</table>')
+  })
+})
+
+describe('withStyleWidth', () => {
+  it('adds a style attribute', () => {
+    expect(withStyleWidth('', '80%')).toBe(' style="width: 80%"')
+  })
+  it('replaces an existing width and keeps other declarations', () => {
+    expect(withStyleWidth(' class="x" style="color: red; width: 50%"', '70%')).toBe(' class="x" style="color: red; width: 70%"')
+  })
+})
+
+describe('setCellsAlign (HTML tables)', () => {
+  it('aligns only the merged cell, not the columns it spans', () => {
+    const merged = op(PIPE, 3, (m) => mergeCells(m, 1, 0, 1, 1))!
+    const out = op(merged, 3, (m) => setCellsAlign(m, [1, 0, 1, 0], 'center'))!
+    expect(out).toContain('<tr><td colspan="2" align="center">Ann<br>12</td></tr>')
+    expect(out).toContain('<tr><td align="left">Bob</td><td align="right">7</td></tr>')
+    expect(out).toContain('<th align="left">Name</th><th align="right">Age</th>')
   })
 })

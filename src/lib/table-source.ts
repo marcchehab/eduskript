@@ -520,6 +520,18 @@ function rescaleWidths(widths: (string | null)[], fresh: number): (string | null
 
 const fmtPct = (p: number) => `${Math.round(p * 10) / 10}%`
 
+/**
+ * HTML tables: set the alignment of the cells that start inside the grid
+ * rectangle [r0, c0, r1, c1] (inclusive). Other cells keep theirs — unlike
+ * pipe tables, where alignment exists per column only (setColumnAlign).
+ */
+export function setCellsAlign(model: TableModel, rect: [number, number, number, number], align: Align): TableModel {
+  const { cells, nRows, nCols } = layout(model)
+  const [r0, c0, r1, c1] = rect
+  const inside = (x: PlacedCell) => x.r >= r0 && x.r <= r1 && x.c >= c0 && x.c <= c1
+  return fromPlaced(model, cells.map((x) => (inside(x) ? { ...x, align } : x)), nRows, nCols)
+}
+
 /** Set the alignment of every cell that starts in the column(s) of `cell`. */
 export function setColumnAlign(model: TableModel, cell: PlacedCell, align: Align): TableModel {
   const { cells, nRows, nCols } = layout(model)
@@ -587,8 +599,21 @@ export function splitCell(model: TableModel, cell: PlacedCell): TableModel | nul
 }
 
 /** Set all column widths (e.g. after dragging a border); converts to HTML. */
-export function setColumnWidths(model: TableModel, widths: (string | null)[]): TableModel {
-  return toHtml({ ...model, widths: [...widths] })
+export function setColumnWidths(model: TableModel, widths: (string | null)[], tableWidth?: string): TableModel {
+  const next = toHtml({ ...model, widths: [...widths] })
+  return tableWidth === undefined ? next : { ...next, tableAttrs: withStyleWidth(next.tableAttrs, tableWidth) }
+}
+
+/**
+ * `<table>` attributes with `width: …` set in the style attribute (other
+ * declarations and attributes kept). Only handles a double-quoted style.
+ */
+export function withStyleWidth(attrs: string, width: string): string {
+  const m = attrs.match(/\sstyle="([^"]*)"/i)
+  if (!m) return `${attrs} style="width: ${width}"`
+  const decls = m[1].split(';').map((d) => d.trim()).filter((d) => d && !/^width\s*:/i.test(d))
+  decls.push(`width: ${width}`)
+  return attrs.replace(m[0], ` style="${decls.join('; ')}"`)
 }
 
 /** Does the model need an HTML table? */
