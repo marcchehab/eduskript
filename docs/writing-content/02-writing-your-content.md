@@ -54,6 +54,25 @@ This is the fastest way to tweak a component once it's in the page — no need t
 
 ---
 
+## Tables
+
+**Insert > Table** opens a grid: pick rows × columns and a pipe table with placeholder text lands at the cursor.
+
+In the preview you edit a table like in Word:
+
+- **Click a cell** to edit it in place. You type the cell's markdown (`**bold**`, `[link](…)`, `$x^2$`); a line break becomes `<br>`, a `|` is escaped for you.
+- **Tab / Shift+Tab** move to the next / previous cell. Tab in the last cell adds a row. **Escape** discards the change in the cell.
+- When you leave a cell, only that cell changes in the source.
+- A bar above the table: insert a row above/below, delete the row, insert a column left/right, delete the column, align the column (left/center/right), header row on/off.
+- **Merge cells:** drag across cells (or click one and Shift+click another), then **Merge**. **Split** undoes a merge.
+- **Column widths:** drag the border between two columns.
+
+A table stays a markdown pipe table as long as markdown can express it. Merged cells and column widths cannot be written as a pipe table, so the table is rewritten as an HTML `<table>` (the bar says *Converted to HTML table*). The cell text stays markdown. An HTML table stays HTML, also after you split all merged cells again.
+
+Limits: a header row without text is the "no header row" form and is hidden. Tables inside a component whose content is re-parsed (e.g. a `<flex-item>` without blank lines) have no source line and cannot be edited this way. HTML tables with `<tfoot>` or a table inside a table are not editable in the preview.
+
+---
+
 ## The top-bar features
 
 | Button | What it does |

@@ -313,6 +313,20 @@ Known limits: a twin inside an HTML comment shifts the YouTube count; content
 without a line (re-parsed `<question>` prompts) falls back to document order;
 the whole content is replaced, so the editor's undo sees one big change.
 
+**Table gizmo** (`components/markdown/table-gizmo.tsx`, `lib/table-source.ts`): in the
+editable preview `table`, `td` and `th` are mapped to editor components (public pages keep the
+plain elements). The table is found by `data-source-line-start` (GFM header line or the line of
+`<table`), cells by DOM `tr.rowIndex` / `td.cellIndex`, which equal the source row and cell order
+(a headerless pipe table renders an empty header row first: offset 1). Leaving a cell replaces
+only that cell's text; structural edits re-serialize the table. Merges and widths write an HTML
+`<table>`: `colgroup`/`col` are allowlisted in `sanitizeSchema` (`colspan`/`rowspan`/`style`/
+`align` come from the default `'*'` list), `<colgroup>` is written on one line (whitespace text
+inside it is invalid DOM nesting for React), and markdown in the cells renders through the generic
+raw-HTML path of `rehypeMarkdownChildren` (rawOrigin text). An HTML block ends at a blank line, so
+the serializer never writes one inside the table and adds one after `</table>` when text follows
+directly. A pipe table whose header cells are all empty is the "no header row" form; CSS hides
+that `<thead>`. Tables inside re-parsed containers have no source line and get no gizmo.
+
 **Deferred: exact source ranges (offset map).** The robust fix is to address
 an element by its character range instead of pattern + line + count:
 

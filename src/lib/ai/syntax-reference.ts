@@ -437,6 +437,29 @@ Side-by-side columns that stack on mobile (\`flex-col\` below md, \`flex-row\` a
 
 Markdown inside \`<flex-item>\` is parsed whether or not you leave blank lines around it.`)
 
+  // Tables
+  sections.push(`## Tables
+
+Use GFM pipe tables. Alignment goes in the delimiter row (\`:---\`, \`:---:\`, \`---:\`); escape a \`|\` inside a cell as \`\\|\`; a line break inside a cell is \`<br>\`.
+
+Only for merged cells or column widths, write an HTML table (this is also what the editor's table gizmo writes):
+
+\`\`\`html
+<table>
+<colgroup><col style="width: 30%"><col style="width: 70%"></colgroup>
+<thead>
+<tr><th>Term</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td colspan="2" align="center">**Merged** cell</td></tr>
+<tr><td rowspan="2">$x^2$</td><td>first</td></tr>
+<tr><td>second</td></tr>
+</tbody>
+</table>
+\`\`\`
+
+Cell text is markdown (bold, links, \`$math$\`). No blank line anywhere inside the \`<table>\` (it would end the HTML block); keep \`<colgroup>\` on one line.`)
+
   // Custom CSS
   sections.push(`## Custom CSS
 
@@ -1041,6 +1064,7 @@ export function getCondensedSyntaxReference(): string {
 **Pinned content:** \`<stickme [id="x"] [width="800px|50%"]>…</stickme>\` — docks wrapped content to the right margin while scrolling; \`width\` = default pinned width (reader resize overrides), default one third of the page.
 
 **Audio:** \`<audio controls src="clip.mp3"></audio>\` — filename resolved from the skript's files at render time; \`<source src>\` children and absolute URLs also work.
+**Tables:** GFM pipe tables (\`| a | b |\`, alignment \`:---:\` in the delimiter row, \`\\|\` for a literal pipe, \`<br>\` for a line break). Only for merged cells / column widths: HTML \`<table>\` with \`colspan\`/\`rowspan\` and \`<colgroup><col style="width: 30%">…</colgroup>\` on one line; cell text stays markdown; no blank lines inside the table.
 **Custom CSS:** \`<style>.my-class { ... }</style>\` — scoped CSS blocks are supported. Inline \`style="..."\` also works on any element.
 
 **Flex layouts:** \`<flex gap="medium"><flex-item>Left</flex-item><flex-item>Right</flex-item></flex>\` — side-by-side columns that stack on mobile. Items divide space equally by default (no \`width\` needed); set \`width="30%"\` only for deliberately uneven splits. \`<flex>\` takes \`gap\`, \`direction\`, \`justify\`, \`align\`, \`wrap\`. \`<flex-item>\` accepts \`style\`/\`class\` for backgrounds and padding.

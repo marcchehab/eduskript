@@ -330,13 +330,16 @@ export function TableGizmo({ line, rewrite, getSource, children, ...tableProps }
       e.preventDefault()
       move(e.shiftKey ? -1 : 1)
     } else if (e.key === 'Escape') {
+      // Only closes the cell (the page editor would also leave fullscreen).
       e.preventDefault()
+      e.stopPropagation()
       openCell(null, '')
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-      // Save shortcut while typing in a cell: the page editor saves its
-      // content state, which only sees the draft after a re-render. So hold
-      // the key back (stopPropagation stops it before the window listener),
-      // commit the draft, and send the shortcut again 100 ms later.
+      // Save shortcut while typing in a cell: the page editor (page-editor.tsx,
+      // a document keydown listener) saves its content state, which only sees
+      // the draft after a re-render. So hold the key back (stopPropagation
+      // stops it at React's root, before document), commit the draft, and
+      // send the shortcut again 100 ms later.
       e.preventDefault()
       e.stopPropagation()
       run((c) => {
@@ -345,7 +348,7 @@ export function TableGizmo({ line, rewrite, getSource, children, ...tableProps }
       })
       setOriginal(draft)
       const init = { key: 's', ctrlKey: e.ctrlKey, metaKey: e.metaKey, bubbles: true }
-      setTimeout(() => window.dispatchEvent(new KeyboardEvent('keydown', init)), 100)
+      setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', init)), 100)
     }
   }, [move, openCell, run, withDraft, draft])
 
@@ -437,7 +440,7 @@ function BarButton({ label, onClick, disabled, active, children, title }: {
 }
 
 const btn = 'inline-flex h-6 min-w-6 items-center justify-center gap-1 rounded px-1 text-xs hover:bg-accent disabled:pointer-events-none disabled:opacity-40'
-const pressed = 'bg-accent text-foreground'
+const pressed = 'bg-primary/15 text-primary'
 
 function TableBar({ model, cell, rect, converted, notice, applyOp }: {
   model: TableModel

@@ -54,6 +54,25 @@ Das ist der schnellste Weg, eine Komponente anzupassen, sobald sie auf der Seite
 
 ---
 
+## Tabellen
+
+**Insert > Table** öffnet ein Raster: Zeilen × Spalten wählen, und eine Pipe-Tabelle mit Platzhaltertext erscheint an der Cursorposition.
+
+In der Vorschau bearbeitest du eine Tabelle wie in Word:
+
+- **Zelle anklicken**, um sie direkt zu bearbeiten. Du tippst das Markdown der Zelle (`**fett**`, `[Link](…)`, `$x^2$`); ein Zeilenumbruch wird zu `<br>`, ein `|` wird automatisch maskiert.
+- **Tab / Shift+Tab** springen zur nächsten / vorherigen Zelle. Tab in der letzten Zelle fügt eine Zeile an. **Escape** verwirft die Änderung in der Zelle.
+- Beim Verlassen einer Zelle ändert sich im Quelltext nur diese Zelle.
+- Eine Leiste über der Tabelle: Zeile oberhalb/unterhalb einfügen, Zeile löschen, Spalte links/rechts einfügen, Spalte löschen, Spalte ausrichten (links/zentriert/rechts), Kopfzeile ein/aus.
+- **Zellen verbinden:** über mehrere Zellen ziehen (oder eine anklicken und eine zweite mit Shift+Klick wählen), dann **Merge**. **Split** hebt die Verbindung wieder auf.
+- **Spaltenbreiten:** die Grenze zwischen zwei Spalten ziehen.
+
+Eine Tabelle bleibt eine Markdown-Pipe-Tabelle, solange Markdown sie ausdrücken kann. Verbundene Zellen und Spaltenbreiten gehen in einer Pipe-Tabelle nicht, deshalb wird die Tabelle dann als HTML-`<table>` geschrieben (die Leiste zeigt *Converted to HTML table*). Der Zelltext bleibt Markdown. Eine HTML-Tabelle bleibt HTML, auch wenn du alle Verbindungen wieder aufhebst.
+
+Grenzen: Eine Kopfzeile ohne Text ist die Form «keine Kopfzeile» und wird nicht angezeigt. Tabellen in einer Komponente, deren Inhalt neu eingelesen wird (z. B. ein `<flex-item>` ohne Leerzeilen), haben keine Quellzeile und lassen sich so nicht bearbeiten. HTML-Tabellen mit `<tfoot>` oder einer Tabelle in einer Tabelle sind in der Vorschau nicht bearbeitbar.
+
+---
+
 ## Die Funktionen der oberen Leiste
 
 | Button | Was er tut |
