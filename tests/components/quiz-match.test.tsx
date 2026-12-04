@@ -87,6 +87,23 @@ describe('match question rendering', () => {
     expect(shownTargets()).toEqual(shuffleTargets(['Parabel 1', 'Parabel 2', 'Parabel 10'], 'quiz-z:'))
   })
 
+  it('renders $…$ in targets (the match attribute) with KaTeX', async () => {
+    render(
+      <Question id="zr" pageId="page-1" type="match">
+        <answer match="$\mathbb{N}$">7</answer>
+        <answer match="$\mathbb{R}\setminus\mathbb{Q}$ (irrational)">sqrt 2</answer>
+      </Question>
+    )
+    // By attribute value: TeX backslashes would be CSS escapes in a selector.
+    const byTarget = (t: string) =>
+      Array.from(document.querySelectorAll('[data-match-target]')).find((el) => el.getAttribute('data-match-target') === t) as HTMLElement
+    await waitFor(() => expect(byTarget('$\\mathbb{N}$').querySelector('.katex')).not.toBeNull())
+    const irrational = byTarget('$\\mathbb{R}\\setminus\\mathbb{Q}$ (irrational)')
+    await waitFor(() => expect(irrational.querySelector('.katex')).not.toBeNull())
+    expect(irrational.textContent).toContain('(irrational)')
+    expect(irrational.textContent).not.toContain('$')
+  })
+
   it('the shuffle uses the signed-in user and is stable across renders', () => {
     vi.mocked(useSession).mockReturnValue({ data: { user: { id: 'u7' } }, status: 'authenticated' } as ReturnType<typeof useSession>)
     const first = renderMatch()

@@ -359,7 +359,7 @@ export function MatchBoard({ idBase, rows, targets, answer, disabled, onConnect,
                 Object.values(answer).includes(t) ? 'border-primary bg-primary' : 'border-muted-foreground/50'
               )}
             />
-            {t}
+            <TargetLabel text={t} />
           </button>
         ))}
       </div>
@@ -391,4 +391,31 @@ export function MatchBoard({ idBase, rows, targets, answer, disabled, onConnect,
       </svg>
     </div>
   )
+}
+
+/**
+ * A target's text (the `match` attribute). Unlike row labels — rendered
+ * markdown — targets are plain attribute strings, so `$…$` in them is rendered
+ * here with KaTeX. KaTeX is loaded only when a target contains `$`; until it
+ * has loaded (and in the SSR HTML) the raw text is shown. Only inline `$…$`,
+ * no `$$…$$`, no escaped `\$`.
+ */
+function TargetLabel({ text }: { text: string }) {
+  const [html, setHtml] = useState<string | null>(null)
+  useEffect(() => {
+    if (!/\$[^$]+\$/.test(text)) return
+    let cancelled = false
+    void import('katex').then(({ default: katex }) => {
+      if (cancelled) return
+      const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      setHtml(text.split(/(\$[^$]+\$)/).map((part) =>
+        /^\$[^$]+\$$/.test(part)
+          ? katex.renderToString(part.slice(1, -1), { throwOnError: false })
+          : escape(part),
+      ).join(''))
+    })
+    return () => { cancelled = true }
+  }, [text])
+  if (html == null) return <>{text}</>
+  return <span dangerouslySetInnerHTML={{ __html: html }} />
 }
