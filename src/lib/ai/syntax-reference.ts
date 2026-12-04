@@ -627,7 +627,7 @@ New: [Atlas](https://atlas.eduskript.org) maps every public Eduskript site.
 <assess points="4" ai prompt="..." />
 \`\`\`
 
-- \`points="N"\` — the section is graded (assessment pages): the teacher sees the student's strokes on the page plus the attached image, the section's \`<solution>\` blocks and a score field. On hand-in the strokes of the section are saved as the answer.
+- \`points="N"\` — the section is graded (assignments and exams): the teacher sees the student's strokes on the page plus the attached image, the section's \`<solution>\` blocks and a score field. On hand-in the strokes of the section are saved as the answer.
 - \`ai\` — a button students press to get AI feedback: the strokes and images ABOVE the tag, back to the previous h1, h2 or h3 heading, are rendered to an image and sent to a vision model with the markdown from the previous h1/h2 down to the tag and the teacher's \`prompt\`. Nothing below the tag is sent, so an example answer can sit right after it. Students can also paste a screenshot (hover the dashed box, Ctrl+V) or take a picture.
 - \`points\` + \`ai\` — the AI also suggests points; the teacher accepts or overrides them when grading.
 - Without \`ai\` there is no AI button; students can still attach a photo or screenshot.
@@ -794,7 +794,7 @@ All attributes are lowercase string values (not JSX expressions). Self-closing f
 
 **Collecting a whole page:** every \`<leaderboard source="kapitel-3" />\` also adds the points of every component on the page that declares points, without \`share\` on each: \`<question points="2">\`, \`python-check points="10"\`, \`\`\`\`sql editor solution="..." points="5"\`\`\`\` (all or nothing), \`<assess points="5" ai>\` / \`<ai-feedback points="5">\` (the model's estimate), and plugins calling \`plugin.publish({ score })\`. The best result per component counts. The same \`source\` on several pages collects across them. Exam pages are not collected.
 
-**Grading on assessment pages:** \`points="N"\` on a plugin makes it a graded component: the score it reports with \`plugin.publish({ score })\` (capped to 0..N; best one, or the latest with \`keep="last"\`) appears in grading as "reported by plugin", and the teacher can override it. Give the plugin an \`id\` so the score stays attached when \`src\` changes. Gradable on an assessment page: \`<question id points>\`, \`python-check for points\`, \`\`\`\`sql editor id solution points\`\`\`\`, \`<plugin id points>\`, \`<assess points>\` (see Assess).`)
+**Grading on assignments and exams:** \`points="N"\` on a plugin makes it a graded component: the score it reports with \`plugin.publish({ score })\` (capped to 0..N; best one, or the latest with \`keep="last"\`) appears in grading as "reported by plugin", and the teacher can override it. Give the plugin an \`id\` so the score stays attached when \`src\` changes. Gradable on an assignment or exam: \`<question id points>\`, \`python-check for points\`, \`\`\`\`sql editor id solution points\`\`\`\`, \`<plugin id points>\`, \`<assess points>\` (see Assess).`)
 
   // Tabs
   sections.push(`## Tabs

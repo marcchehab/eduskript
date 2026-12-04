@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * Student "My Assessments" (route stays /dashboard/my-exams) — lists
+ * Student "Assignments & Exams" (route stays /dashboard/my-exams) — lists
  * assessments (assignments + exams) the student has handed in and their state,
  * plus an "Open" section: assigned to their classes, lobby/open, not handed in.
  * A returned exam links to the feedback view. Refreshes live on the
@@ -72,9 +72,9 @@ export default function MyExamsPage() {
     <div className="p-6 max-w-3xl mx-auto space-y-6">
       <div>
         <h1 className="text-2xl font-bold flex items-center gap-2">
-          <ClipboardCheck className="w-6 h-6" /> My Assessments
+          <ClipboardCheck className="w-6 h-6" /> Assignments &amp; Exams
         </h1>
-        <p className="text-muted-foreground">Assignments and exams you’ve handed in. Returned ones show your feedback.</p>
+        <p className="text-muted-foreground">Open ones you can work on now; handed-in ones show your feedback once returned.</p>
       </div>
 
       {open.length > 0 && (

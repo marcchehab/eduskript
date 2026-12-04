@@ -97,7 +97,7 @@ export function ExamSubmittedPage({
 
         <div className="flex justify-center gap-3">
           <Button variant="outline" asChild>
-            <Link href="/dashboard/my-exams">My Assessments</Link>
+            <Link href="/dashboard/my-exams">Assignments &amp; Exams</Link>
           </Button>
           <SEBQuitButton />
         </div>

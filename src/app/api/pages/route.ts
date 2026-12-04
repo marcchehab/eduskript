@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
   try {
     const page = await createPageForUser(
       session.user.id,
-      { title, slug, content, skriptId, description, assignment: body?.assignment === true },
+      { title, slug, content, skriptId, description, kind: body?.kind === 'assignment' || body?.kind === 'exam' ? body.kind : undefined },
       { isAdmin: session.user.isAdmin, editSource }
     )
     return NextResponse.json(page)

@@ -92,8 +92,9 @@ export interface CreatePageInput {
   slug: string
   description?: string | null
   content?: string
-  /** Create the page as an Assessment of kind "assignment" (no SEB). */
-  assignment?: boolean
+  /** Create the page as an assignment (no SEB) or an exam (always SEB).
+   *  Stored as pageType 'exam' + examSettings.kind (see src/lib/seb.ts). */
+  kind?: 'assignment' | 'exam'
 }
 
 /** See updatePageForUser: consecutive inline edits share one PageVersion. */
@@ -360,8 +361,8 @@ export async function createPageForUser(
       content,
       order: nextOrder,
       skriptId,
-      ...(input.assignment
-        ? { pageType: 'exam', examSettings: { kind: 'assignment', requireSEB: false } }
+      ...(input.kind
+        ? { pageType: 'exam', examSettings: { kind: input.kind, requireSEB: input.kind === 'exam' } }
         : {}),
       authors: { create: { userId, permission: 'author' } },
     },

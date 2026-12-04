@@ -98,7 +98,7 @@ interface PublicSiteLayoutProps {
   homeUrl?: string // Explicit home/logo target. Defaults to routePrefix. Required when routePrefix is a content prefix that isn't itself a valid route (e.g. '/org/{slug}/c' — pass homeUrl='/org/{slug}' to point at the org root instead).
   hideSidebar?: boolean // Hide sidebar entirely (e.g., exam pages)
   /** Rendered first in the top-right floating page controls (e.g. the
-   *  "Hand in" button on non-SEB assessment pages). */
+   *  "Hand in" button on assignments (non-SEB)). */
   pageControlsStart?: React.ReactNode
 }
 

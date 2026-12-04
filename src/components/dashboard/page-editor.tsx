@@ -18,7 +18,7 @@ import { EditorWithMedia, type ExtraManageTab } from '@/components/dashboard/edi
 import { AIEditChatModal } from '@/components/ai/ai-edit-chat-modal'
 import { useIsFreeTeacher } from '@/hooks/use-billing'
 import { RibbonGroup, RibbonBigButton } from '@/components/dashboard/editor-ribbon'
-import { AlertCircle, ArrowLeft, ArrowRightLeft, Save, Check, Shield, Globe, BookA, BookOpen, FileText, FilePenLine, GripVertical, Trash2, Users, Loader2, Presentation, Link2, GraduationCap, Wand2, HardDriveDownload, Pencil, Eye } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ArrowRightLeft, Save, Check, Shield, Globe, BookA, BookOpen, FileText, FilePenLine, GripVertical, Trash2, Users, Loader2, Presentation, Link2, GraduationCap, Wand2, HardDriveDownload, Pencil, Eye, ClipboardCheck } from 'lucide-react'
 import { PageCog } from '@/components/icons/settings-icons'
 import { ExamStateStepper } from '@/components/exam/exam-state-stepper'
 import type { ExamLifecycleState } from '@/lib/exam-state'
@@ -68,6 +68,7 @@ interface SkriptPage {
   isPublished: boolean
   isUnlisted?: boolean
   pageType?: string
+  examSettings?: unknown
 }
 
 type SkriptAuthorWithUser = SkriptAuthor & { user: Pick<User, 'id' | 'name' | 'email' | 'image' | 'title'> }
@@ -418,12 +419,12 @@ export function PageEditor({ skript, page, canEdit, userPermissions, currentUser
       })
       if (!r.ok) {
         const j = await r.json().catch(() => null)
-        throw new Error(j?.error || 'Could not change the assessment state.')
+        throw new Error(j?.error || 'Could not change the state.')
       }
     } catch (error) {
       console.error('Error setting exam state:', error)
       setExamStates(s => ({ ...s, [classId]: prev }))
-      alert.showError(error instanceof Error ? error.message : 'Could not change the assessment state.')
+      alert.showError(error instanceof Error ? error.message : 'Could not change the state.')
     }
   }
 
@@ -750,7 +751,7 @@ export function PageEditor({ skript, page, canEdit, userPermissions, currentUser
                 : <FileText className="w-4 h-4 shrink-0" />}
               <span className="truncate">
                 {p.title}
-                {p.pageType === 'exam' && <span className="text-muted-foreground font-normal"> (assessment)</span>}
+                {p.pageType === 'exam' && <span className="text-muted-foreground font-normal"> ({assessmentKind(p.examSettings as Partial<ExamSettings> | null)})</span>}
               </span>
               {/* Visibility marker — same dot as PublishToggle. */}
               {(() => {
@@ -785,14 +786,19 @@ export function PageEditor({ skript, page, canEdit, userPermissions, currentUser
         </Fragment>
       ))}
       <div className={`h-0.5 mx-2 rounded transition-colors ${dragOverIdx === pages.length ? 'bg-primary' : 'bg-transparent'}`} />
-      <div className="flex gap-1 mt-2">
+      <div className="flex flex-wrap gap-1 mt-2">
         <CreatePageModal
           skriptId={skript.id}
           onPageCreated={() => router.refresh()}
         />
         <CreatePageModal
           skriptId={skript.id}
-          assignment
+          kind="assignment"
+          onPageCreated={() => router.refresh()}
+        />
+        <CreatePageModal
+          skriptId={skript.id}
+          kind="exam"
           onPageCreated={() => router.refresh()}
         />
       </div>
@@ -959,9 +965,16 @@ export function PageEditor({ skript, page, canEdit, userPermissions, currentUser
                   {canEdit && !isFrontPage && (
                     <EditModal
                       type="page"
-                      item={{ id: page.id, title, slug, description, pageType }}
+                      item={{ id: page.id, title, slug, description, pageType: pageType === 'exam' ? kind : 'normal' }}
+                      examSettings={examSettings}
                       onSaved={(v) => {
-                        if (v.pageType) setPageType(v.pageType)
+                        if (v.pageType) {
+                          setPageType(v.pageType === 'normal' ? 'normal' : 'exam')
+                          if (v.pageType !== 'normal') {
+                            const k = v.pageType as 'assignment' | 'exam'
+                            setExamSettings(prev => ({ ...prev, kind: k, requireSEB: k === 'exam' }))
+                          }
+                        }
                         setTitle(v.title)
                         setSlug(v.slug)
                         setDescription(v.description ?? '')
@@ -1128,36 +1141,18 @@ export function PageEditor({ skript, page, canEdit, userPermissions, currentUser
 
             {pageType === 'exam' && !isFullscreen && (
               <div className="flex flex-wrap items-center gap-x-6 gap-y-3 p-4 border rounded-lg bg-muted/30">
-                {/* Assignment vs Exam: stored as examSettings.kind (no schema
-                    column). Every exam requires Safe Exam Browser, an
-                    assignment never (see requiresSEB in src/lib/seb.ts);
-                    hand-in and grading are the same. */}
-                <div className="flex overflow-hidden rounded-md border text-sm" role="radiogroup" aria-label="Assessment kind">
-                  {(['assignment', 'exam'] as const).map((k, i) => (
-                    <button
-                      key={k}
-                      type="button"
-                      role="radio"
-                      aria-checked={kind === k}
-                      onClick={() => {
-                        if (kind === k) return
-                        // requireSEB mirrors the kind so the legacy flag stays
-                        // consistent for code that still reads it.
-                        setExamSettings(prev => ({ ...prev, kind: k, requireSEB: k === 'exam' }))
-                        setHasUnsavedChanges(true)
-                      }}
-                      className={`px-3 py-1 ${i > 0 ? 'border-l' : ''} ${
-                        kind === k ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'
-                      }`}
-                    >
-                      {k === 'exam' ? 'Exam' : 'Assignment'}
-                    </button>
-                  ))}
-                </div>
-                {kind === 'exam' && (
-                  <span className="text-sm flex items-center gap-1.5 text-muted-foreground">
-                    <Shield className="w-4 h-4" />
-                    Requires Safe Exam Browser
+                {/* Assignment vs Exam is chosen in Page settings (EditModal);
+                    stored as examSettings.kind. Every exam requires Safe Exam
+                    Browser, an assignment never (requiresSEB, src/lib/seb.ts). */}
+                {kind === 'exam' ? (
+                  <span className="text-sm flex items-center gap-1.5 font-medium">
+                    <Shield className="w-4 h-4 text-muted-foreground" />
+                    Exam · Requires Safe Exam Browser
+                  </span>
+                ) : (
+                  <span className="text-sm flex items-center gap-1.5 font-medium">
+                    <ClipboardCheck className="w-4 h-4 text-muted-foreground" />
+                    Assignment
                   </span>
                 )}
                 <div className="flex items-center gap-2">
@@ -1176,7 +1171,7 @@ export function PageEditor({ skript, page, canEdit, userPermissions, currentUser
                 </div>
                 {teacherClasses.length === 0 && (
                   <span className="text-sm text-muted-foreground italic">
-                    No classes yet. Create a class to unlock assessments for students.
+                    No classes yet. Create a class to unlock it for students.
                   </span>
                 )}
 
@@ -1254,7 +1249,7 @@ export function PageEditor({ skript, page, canEdit, userPermissions, currentUser
                       variant="ghost"
                       size="icon"
                       onClick={handleCopySebLink}
-                      title="Copy assessment link"
+                      title="Copy link for students"
                     >
                       {sebLinkCopied ? (
                         <Check className="w-4 h-4 text-green-600" />

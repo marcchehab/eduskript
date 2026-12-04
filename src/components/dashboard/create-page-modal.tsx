@@ -14,16 +14,18 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
-import { Plus, FileText, ClipboardCheck } from 'lucide-react'
+import { Plus, FileText, ClipboardCheck, Shield } from 'lucide-react'
 
 interface CreatePageModalProps {
   skriptId: string
   onPageCreated: () => void
-  /** Create an Assessment of kind "assignment" instead of a normal page. */
-  assignment?: boolean
+  /** Create an assignment (no SEB) or an exam (Safe Exam Browser) instead of a page. */
+  kind?: 'assignment' | 'exam'
 }
 
-export function CreatePageModal({ skriptId, onPageCreated, assignment = false }: CreatePageModalProps) {
+export function CreatePageModal({ skriptId, onPageCreated, kind }: CreatePageModalProps) {
+  const noun = kind === 'exam' ? 'exam' : kind === 'assignment' ? 'assignment' : 'page'
+  const label = `New ${noun}`
   const [open, setOpen] = useState(false)
   const [formData, setFormData] = useState({
     title: '',
@@ -54,7 +56,7 @@ export function CreatePageModal({ skriptId, onPageCreated, assignment = false }:
         body: JSON.stringify({
           ...formData,
           skriptId,
-          ...(assignment ? { assignment: true } : {})
+          ...(kind ? { kind } : {})
         })
       })
 
@@ -78,25 +80,27 @@ export function CreatePageModal({ skriptId, onPageCreated, assignment = false }:
         <DialogTrigger asChild>
           <button className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer">
             <Plus className="w-4 h-4 shrink-0" />
-            {assignment ? <ClipboardCheck className="w-4 h-4 shrink-0" /> : <FileText className="w-4 h-4 shrink-0" />}
-            <span className="truncate">{assignment ? 'Add assignment' : 'Add page'}</span>
+            {kind === 'exam' ? <Shield className="w-4 h-4 shrink-0" /> : kind === 'assignment' ? <ClipboardCheck className="w-4 h-4 shrink-0" /> : <FileText className="w-4 h-4 shrink-0" />}
+            <span className="truncate">{label}</span>
           </button>
         </DialogTrigger>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>{assignment ? 'Create New Assignment' : 'Create New Page'}</DialogTitle>
+          <DialogTitle>{label}</DialogTitle>
           <DialogDescription>
-            {assignment
-              ? 'Add an assignment page to this skript. Students hand it in for scoring.'
-              : 'Add a new page to this skript.'}
+            {kind === 'exam'
+              ? 'Students take it in Safe Exam Browser and hand it in for scoring.'
+              : kind === 'assignment'
+                ? 'Students hand it in for scoring. No Safe Exam Browser needed.'
+                : 'Add a new page to this skript.'}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit}>
           <div className="grid gap-4 py-4">
             <div className="space-y-2">
-              <Label htmlFor={assignment ? "assignment-title" : "title"}>Page Title *</Label>
+              <Label htmlFor={`${noun}-title`}>Page Title *</Label>
               <Input
-                id={assignment ? "assignment-title" : "title"}
+                id={`${noun}-title`}
                 name="title"
                 placeholder="Enter page title"
                 value={formData.title}
@@ -105,9 +109,9 @@ export function CreatePageModal({ skriptId, onPageCreated, assignment = false }:
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor={assignment ? "assignment-slug" : "slug"}>URL Slug *</Label>
+              <Label htmlFor={`${noun}-slug`}>URL Slug *</Label>
               <Input
-                id={assignment ? "assignment-slug" : "slug"}
+                id={`${noun}-slug`}
                 name="slug"
                 placeholder="url-friendly-name"
                 value={formData.slug}
@@ -131,7 +135,7 @@ export function CreatePageModal({ skriptId, onPageCreated, assignment = false }:
               type="submit"
               disabled={isLoading || !formData.title.trim() || !formData.slug.trim()}
             >
-              {isLoading ? 'Creating...' : assignment ? 'Create Assignment' : 'Create Page'}
+              {isLoading ? 'Creating...' : `Create ${noun}`}
             </Button>
           </DialogFooter>
         </form>

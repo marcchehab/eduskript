@@ -56,14 +56,14 @@ export function ClassExamRecords({ classId }: { classId: string }) {
     <div className="space-y-3">
       <Label className="text-base font-semibold flex items-center gap-2">
         <Archive className="w-4 h-4" />
-        Archived assessments{records ? ` (${records.length})` : ''}
+        Archived assignments and exams{records ? ` (${records.length})` : ''}
       </Label>
       {error ? (
-        <p className="text-sm text-muted-foreground">Could not load archived assessments.</p>
+        <p className="text-sm text-muted-foreground">Could not load archived assignments and exams.</p>
       ) : records === null ? (
-        <p className="text-sm text-muted-foreground">Loading archived assessments...</p>
+        <p className="text-sm text-muted-foreground">Loading archived assignments and exams...</p>
       ) : records.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No archived assessments.</p>
+        <p className="text-sm text-muted-foreground">No archived assignments or exams.</p>
       ) : (
         <div className="space-y-3">
           {[...groups.values()].map((rows) => (

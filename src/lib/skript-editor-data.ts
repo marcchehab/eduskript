@@ -29,6 +29,7 @@ export async function loadSkriptForEditor(skriptSlug: string, userId: string, is
           isPublished: true,
           isUnlisted: true,
           pageType: true,
+          examSettings: true,
         }
       },
       authors: {

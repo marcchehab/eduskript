@@ -49,15 +49,15 @@ export function ClassExams({ classId }: { classId: string }) {
     <div className="space-y-3">
       <Label className="text-base font-semibold flex items-center gap-2">
         <ClipboardList className="w-4 h-4" />
-        Assessments{exams ? ` (${exams.length})` : ''}
+        Assignments &amp; exams{exams ? ` (${exams.length})` : ''}
       </Label>
       {error ? (
-        <p className="text-sm text-muted-foreground">Could not load assessments.</p>
+        <p className="text-sm text-muted-foreground">Could not load assignments and exams.</p>
       ) : exams === null ? (
-        <p className="text-sm text-muted-foreground">Loading assessments...</p>
+        <p className="text-sm text-muted-foreground">Loading assignments and exams...</p>
       ) : exams.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          No assessments yet. An assessment shows up here once you unlock it for this class or a student hands it in.
+          No assignments or exams yet. One shows up here once you unlock it for this class or a student hands it in.
         </p>
       ) : (
         <ul className="divide-y border rounded-lg bg-background">

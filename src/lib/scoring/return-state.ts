@@ -130,7 +130,7 @@ export function pageSiteKey(pageId: string, siteId: string): string {
 }
 
 /** Current-return status per (page, site) for ONE student — keyed by
- *  pageSiteKey(). Powers the student "My Assessments" list. Doesn't fetch the whole
+ *  pageSiteKey(). Powers the student "Assignments & Exams" list. Doesn't fetch the whole
  *  snapshot — only grade/totalEarned/totalMax are extracted from it in SQL
  *  (JSONB ->>). */
 export async function getCurrentReturnsForStudent(studentId: string): Promise<Map<string, StudentReturnStatus>> {

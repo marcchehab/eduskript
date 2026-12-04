@@ -15,7 +15,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
-import { Save, GraduationCap, FileText, Trash2 } from 'lucide-react'
+import { Save, FileText, Trash2, Shield, ClipboardCheck } from 'lucide-react'
 import { PageCog, SkriptCog } from '@/components/icons/settings-icons'
 
 interface EditModalProps {
@@ -25,9 +25,13 @@ interface EditModalProps {
     title: string
     description?: string | null
     slug: string
-    /** Pages only: 'normal' | 'exam'. When set, the modal shows a page type switch. */
+    /** Pages only: 'normal' | 'assignment' | 'exam' (UI type; stored as
+     *  pageType 'exam' + examSettings.kind). When set, the modal shows a page type switch. */
     pageType?: string
   }
+  /** Pages only: the page's current exam settings, merged when the type
+   *  changes to assignment/exam so unlockForAll etc. survive. */
+  examSettings?: Record<string, unknown> | null
   onItemUpdated: (newSlug?: string) => void
   /** Called with the saved values before onItemUpdated (page editor syncs its state). */
   onSaved?: (values: { title: string; slug: string; description: string | null; pageType?: string }) => void
@@ -40,7 +44,7 @@ interface EditModalProps {
   buttonText?: string
 }
 
-export function EditModal({ type, item, onItemUpdated, onSaved, extraContent, onDelete, triggerClassName, buttonText }: EditModalProps) {
+export function EditModal({ type, item, examSettings, onItemUpdated, onSaved, extraContent, onDelete, triggerClassName, buttonText }: EditModalProps) {
   const [open, setOpen] = useState(false)
   const [formData, setFormData] = useState({
     title: '',
@@ -76,6 +80,12 @@ export function EditModal({ type, item, onItemUpdated, onSaved, extraContent, on
     }))
   }
 
+  // UI type → stored fields. Every exam requires SEB, an assignment never.
+  const pageTypePatch = (uiType: string) =>
+    uiType === 'assignment' || uiType === 'exam'
+      ? { pageType: 'exam', examSettings: { ...(examSettings ?? {}), kind: uiType, requireSEB: uiType === 'exam' } }
+      : { pageType: 'normal' }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setIsLoading(true)
@@ -90,7 +100,7 @@ export function EditModal({ type, item, onItemUpdated, onSaved, extraContent, on
           title: formData.title.trim(),
           description: formData.description.trim() || null,
           slug: formData.slug.trim(),
-          ...(item.pageType ? { pageType: formData.pageType } : {}),
+          ...(item.pageType ? pageTypePatch(formData.pageType) : {}),
         })
       })
 
@@ -142,7 +152,7 @@ export function EditModal({ type, item, onItemUpdated, onSaved, extraContent, on
               <div className="space-y-2">
                 <Label className="block">Page type</Label>
                 <div className="flex w-full overflow-hidden rounded-md border text-sm" role="radiogroup" aria-label="Page type">
-                  {(['normal', 'exam'] as const).map((t, i) => (
+                  {(['normal', 'assignment', 'exam'] as const).map((t, i) => (
                     <button
                       key={t}
                       type="button"
@@ -153,13 +163,17 @@ export function EditModal({ type, item, onItemUpdated, onSaved, extraContent, on
                         formData.pageType === t ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'
                       }`}
                     >
-                      {t === 'exam' ? <GraduationCap className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
-                      {t === 'exam' ? 'Assessment' : 'Normal'}
+                      {t === 'exam' ? <Shield className="h-4 w-4" /> : t === 'assignment' ? <ClipboardCheck className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
+                      {t === 'exam' ? 'Exam' : t === 'assignment' ? 'Assignment' : 'Page'}
                     </button>
                   ))}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {formData.pageType === 'exam' ? 'Assessment: students hand it in for scoring. Choose Assignment or Exam in the page editor.' : 'Normal: a regular page of the skript.'}
+                  {formData.pageType === 'exam'
+                    ? 'Exam: students take it in Safe Exam Browser and hand it in for scoring.'
+                    : formData.pageType === 'assignment'
+                      ? 'Assignment: students hand it in for scoring, no Safe Exam Browser.'
+                      : 'Page: a regular page of the skript.'}
                 </p>
               </div>
             )}

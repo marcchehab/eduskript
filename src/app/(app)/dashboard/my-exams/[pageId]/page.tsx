@@ -116,7 +116,7 @@ export default function MyExamFeedbackPage() {
 function BackLink() {
   return (
     <Link href="/dashboard/my-exams" className="text-sm text-muted-foreground inline-flex items-center gap-1">
-      <ArrowLeft className="w-4 h-4" /> My Assessments
+      <ArrowLeft className="w-4 h-4" /> Assignments &amp; Exams
     </Link>
   )
 }
