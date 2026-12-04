@@ -158,6 +158,61 @@ Welches Schlüsselwort definiert in Python eine Funktion?
 
 Ihre Antwort wird pro Schüler und pro Seite gespeichert; wer später zurückkommt, sieht seine vorherige Antwort.
 
+### Schritt für Schritt
+
+Mehrere Fragen in `<question-steps>` eingepackt erscheinen einzeln: Die nächste Frage kommt erst, wenn die aktuelle erledigt ist, wie bei bettermarks. Text, Bilder oder Code vor einer Frage gehören zu ihrem Schritt; was nach der letzten Frage steht, erscheint, wenn alle erledigt sind.
+
+```html
+<question-steps completed="keep">
+Zuerst die Zahlen addieren.
+<question id="schritte-demo-1" type="single">
+Was ist 2 + 3?
+<answer>4</answer>
+<answer correct="true">5</answer>
+<answer>6</answer>
+</question>
+Jetzt das Resultat verdoppeln.
+<question id="schritte-demo-2" type="single">
+Was ist 5 · 2?
+<answer correct="true">10</answer>
+<answer>12</answer>
+</question>
+Gut gemacht.
+</question-steps>
+```
+
+Wird gerendert als:
+
+<question-steps completed="keep">
+Zuerst die Zahlen addieren.
+<question id="schritte-demo-1" type="single">
+Was ist 2 + 3?
+<answer>4</answer>
+<answer correct="true">5</answer>
+<answer>6</answer>
+</question>
+Jetzt das Resultat verdoppeln.
+<question id="schritte-demo-2" type="single">
+Was ist 5 · 2?
+<answer correct="true">10</answer>
+<answer>12</answer>
+</question>
+Gut gemacht.
+</question-steps>
+
+| Attribut | Werte | Wirkung |
+|-----------|--------|--------|
+| `completed` | `keep` (Standard) / `hide` | `keep`: gelöste Schritte bleiben sichtbar. `hide`: gelöste Schritte verschwinden; der eben gelöste Schritt bleibt stehen, bis der nächste gelöst ist, damit das Feedback lesbar bleibt |
+
+- **Erledigt** heisst: mit dem Check-Button richtig beantwortet. Innerhalb der Schritte sind die Versuche (`attempts`) standardmässig unbegrenzt. Wer `attempts` setzt: Eine Frage ohne verbleibende Versuche gilt ebenfalls als erledigt (die Lösung wird angezeigt, der nächste Schritt öffnet sich). Mit `feedback="instant"`: beantwortet und nicht falsch. Mit `feedback="none"`: beantwortet.
+- Der Fortschritt ergibt sich aus den gespeicherten Antworten und bleibt nach dem Neuladen erhalten. Jede Frage braucht eine eigene `id`; ohne id teilen sich Fragen eine gespeicherte Antwort, und die Schritte geraten durcheinander.
+- In der Editor-Vorschau sind alle Schritte sichtbar. Lehrpersonen sehen auf der Seite einen Button **Show all steps**.
+- Bei Aufträgen und Prüfungen gibt es während der Bearbeitung kein Feedback, also ist unbekannt, ob eine Antwort richtig ist. Dort erscheinen alle Schritte auf einmal, und Lehrpersonen sehen einen Hinweis. `<question-steps>` gehört auf normale Seiten.
+
+### Fragen in der Vorschau bearbeiten
+
+Im Seiteneditor zeigt eine Leiste über jeder Frage den Fragetyp, den Feedback-Modus, die Versuche und welche Antworten richtig sind. Alles lässt sich dort direkt ändern: anderen Typ wählen, eine Antwort anklicken, um sie als richtig zu markieren (bei Single-Choice wandert die Markierung), **+ Answer** fügt eine Option hinzu, **Add id** ergänzt eine fehlende id. Jede Änderung bearbeitet nur die Tags dieser Frage im Markdown. Schüler sehen die Leiste nie.
+
 ---
 
 ## Tabs

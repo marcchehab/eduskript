@@ -146,10 +146,11 @@ describe.each([
     const md = readFileSync(resolve(process.cwd(), path), 'utf8')
     expect(md).not.toContain('type="multi"')
     const { container } = await renderMd(md)
-    // The two choice demos with bare correct, the multiple one with three.
+    // The two choice demos with bare correct, the multiple one with three, then
+    // the two step-by-step demos.
     expect(container.textContent!.match(/Text answer · auto-checked/g)).toHaveLength(2)
     const correct = [...container.querySelectorAll('li')].filter((li) => /correct$/.test(li.textContent ?? ''))
-    expect(correct.map((li) => li.textContent!.replace(/correct$/, ''))).toEqual(['def', 'tuple', 'str', 'frozenset', 'def'])
+    expect(correct.map((li) => li.textContent!.replace(/correct$/, ''))).toEqual(['def', 'tuple', 'str', 'frozenset', 'def', '5', '10'])
   })
 })
 

@@ -209,6 +209,17 @@ nodes.
 the raw attribute stays as a fallback. A child of `<answer>` never disturbs the dense indexing —
 which is exactly why the parsed prompt needed its own `<question-prompt>` wrapper instead.
 
+## Step-by-step questions (`<question-steps>`)
+
+`<question-steps completed="keep|hide">` is in `CONTAINER_TAGS` (blank lines around it) and allowlisted
+with `question-step`. `rehype-plugins/question-steps.ts` (after `rehypeQuizFeedback`, before sanitize)
+groups the wrapper's direct children into one `<question-step>` per `<question>` (content before it +
+the question; trailing content → a step with `data-trailing`) and sets `data-missing-ids`.
+`components/markdown/question-steps.tsx` reveals steps; each `QuestionInner` reports "done" through
+`useQuestionStep()` from its own saved state (`lib/question-steps.ts`), so progress needs no storage.
+Gating is off in the editor preview, on exam pages (`useIsExamPage`), in review and print.
+Regexes that look for `<question` must not match `<question-steps`: use `<question(?=[\s>/])`.
+
 ## Kara story components (`<evidence-board>`, `<kara-archive>`)
 
 Both are lowercase raw-HTML tags, allowlisted in `markdown-compiler.ts` (`tagNames` +
@@ -285,7 +296,7 @@ make them work here:
 ## Gizmo source rewrites (preview → markdown)
 
 Preview gizmos (resize/align on images, `<excali>`, `<eduvideo>`, YouTube,
-`<molecule>`; YouTube start time) change the markdown by searching the source
+`<molecule>`; YouTube start time; the quiz bar on `<question>`, see `lib/quiz-source.ts`) change the markdown by searching the source
 for the element's tag, not by a real source range.
 
 **Current approach:** the element carries `data-source-line-start` (from

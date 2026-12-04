@@ -901,6 +901,29 @@ Predict the output:
 \`\`\`
 </question>
 
+**Step-by-step questions** (\`<question-steps>\`, bettermarks-style): wrap normal questions; the next one appears only once the current one is done. Text, images or code before a question belong to its step; content after the last question appears when all are done.
+
+\`\`\`markdown
+<question-steps completed="keep">
+First, add the numbers.
+<question id="s1" type="single">
+What is 2 + 3?
+<answer correct="true">5</answer>
+<answer>6</answer>
+</question>
+Now double it.
+<question id="s2" type="text" expected="10">
+Result?
+</question>
+Well done.
+</question-steps>
+\`\`\`
+
+- \`completed="keep"\` (default): solved steps stay visible. \`completed="hide"\`: solved steps disappear (the one just solved stays until the next is solved).
+- "Done" = check mode: correct (attempts default to **unlimited** inside steps; with an explicit \`attempts\`, using them up also counts as done); \`feedback="instant"\`: answered and not wrong; \`feedback="none"\`: answered.
+- Progress comes from the saved answers, so it survives a reload. Every question needs its own \`id\`.
+- On assignment/exam pages there is no feedback during the attempt, so all steps are shown at once (no gating). Don't use it there.
+
 **Migration:** If you encounter \`<Option>\`, \`<quiz-option>\`, or any PascalCase variant, convert them to \`<answer>\`.
 
 **Do NOT use** the \`:::quiz\` fence syntax — it is not implemented.`)
@@ -1035,6 +1058,8 @@ export function getCondensedSyntaxReference(): string {
   - Use \`correct="true"\` to mark the correct answer (bare \`correct\` means the same); choice questions only, the other types use \`expected\`
   - If you see \`<Option>\` or \`<quiz-option>\`, convert to \`<answer>\`
   - Do NOT use \`:::quiz\` syntax — it is not implemented
+
+**Step-by-step:** \`<question-steps completed="keep|hide">\` around normal \`<question>\`s (each with an id) shows the next question only once the current one is done (correct in check mode; attempts default to unlimited inside). Text before a question belongs to its step; text after the last appears when all are done. Progress comes from saved answers. Not gated on assignment/exam pages (all shown).
 
 **Free-text auto-check (predict-output):** \`<question id="x" type="text" points="2">\` with an \`\`\`expected fenced block inside (blank line before it) → partial-credit grading by line-exact-match ratio (not fuzzy similarity) of a predicted output, with a diff. Flags: \`ignore-case\`, \`ignore-whitespace\`. On non-exam pages the student presses Check answer to see the result (default \`feedback="check"\`); on exam pages nothing is revealed until the exam is returned.
 

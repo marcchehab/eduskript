@@ -158,6 +158,61 @@ Which keyword defines a function in Python?
 
 Their answer is saved per-student-per-page; coming back later shows their previous response.
 
+### Step by step
+
+Wrap several questions in `<question-steps>` and students see them one at a time: the next question appears only once the current one is done, as in bettermarks. Text, images or code before a question belong to its step; whatever follows the last question appears when all are done.
+
+```html
+<question-steps completed="keep">
+First, add the numbers.
+<question id="steps-demo-1" type="single">
+What is 2 + 3?
+<answer>4</answer>
+<answer correct="true">5</answer>
+<answer>6</answer>
+</question>
+Now double the result.
+<question id="steps-demo-2" type="single">
+What is 5 · 2?
+<answer correct="true">10</answer>
+<answer>12</answer>
+</question>
+Well done.
+</question-steps>
+```
+
+Renders as:
+
+<question-steps completed="keep">
+First, add the numbers.
+<question id="steps-demo-1" type="single">
+What is 2 + 3?
+<answer>4</answer>
+<answer correct="true">5</answer>
+<answer>6</answer>
+</question>
+Now double the result.
+<question id="steps-demo-2" type="single">
+What is 5 · 2?
+<answer correct="true">10</answer>
+<answer>12</answer>
+</question>
+Well done.
+</question-steps>
+
+| Attribute | Values | Effect |
+|-----------|--------|--------|
+| `completed` | `keep` (default) / `hide` | `keep`: solved steps stay visible. `hide`: solved steps disappear; the step just solved stays until the next one is solved, so its feedback can be read |
+
+- **Done** means: with the Check button, answered correctly. Inside steps, `attempts` defaults to unlimited. If you set `attempts`, a question whose attempts are used up also counts as done (the answer is revealed and the next step opens). With `feedback="instant"`: answered and not wrong. With `feedback="none"`: answered.
+- Progress comes from the saved answers, so it survives a reload. Give every question its own `id`; without one, questions share one saved answer and the steps get mixed up.
+- In the editor preview all steps are shown. Teachers see a **Show all steps** button on the page.
+- On assignments and exams there is no feedback during the attempt, so nobody knows whether an answer is correct. There, all steps are shown at once, and teachers see a note. Use `<question-steps>` on normal pages.
+
+### Editing questions in the preview
+
+In the page editor, a bar above every question shows its type, feedback mode and attempts, and which answers are correct. Change them right there: pick another type, click an answer to mark it correct (single choice moves the mark), **+ Answer** adds an option, **Add id** adds a missing id. Each change edits only the tags of that question in the markdown. Students never see the bar.
+
 ---
 
 ## Tabs

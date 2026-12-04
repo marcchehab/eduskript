@@ -55,6 +55,7 @@ const TAG_COMPLETIONS: TagDef[] = [
   { label: 'plugin', info: 'User-created plugin in a sandboxed iframe', apply: '<plugin src="" height="400"></plugin>', cursorOffset: 13 },
   { label: 'question', info: 'Quiz question: multiple/single choice, text, number, range, or match', apply: () => quizTemplate('multiple') },
   { label: 'answer', info: 'Answer option inside a <question>', apply: '<answer>Text</answer>' },
+  { label: 'question-steps', info: 'Step-by-step: the next <question> appears once the current one is done', apply: '<question-steps>\n\n</question-steps>' },
   { label: 'mark', info: 'Highlight text', apply: '<mark></mark>' },
   { label: 'style', info: 'Scoped CSS block', apply: '<style>\n\n</style>' },
   { label: 'tabs-container', info: 'Tabbed content sections', apply: '<tabs-container data-items=\'["Tab 1","Tab 2"]\'>\n<tab-item>\n\n</tab-item>\n<tab-item>\n\n</tab-item>\n</tabs-container>' },
@@ -140,11 +141,14 @@ const TAG_ATTRS: Record<string, AttrDef[]> = {
     { label: 'height', info: 'Iframe height (e.g. 400)' },
     { label: 'width', info: 'Iframe width' },
   ],
+  'question-steps': [
+    { label: 'completed', info: 'keep (default): solved steps stay visible | hide: solved steps disappear' },
+  ],
   'question': [
     { label: 'id', info: 'Unique question ID' },
     { label: 'type', info: 'single | multiple (alias: multi) | text | number | range | match (default: multiple)' },
     { label: 'feedback', info: 'check (Check button, default) | instant (on every change) | none (silent poll). Ignored on exam pages' },
-    { label: 'attempts', info: 'Check mode: presses before the question locks (default 1), or "unlimited"' },
+    { label: 'attempts', info: 'Check mode: presses before the question locks (default 1; unlimited inside <question-steps>), or "unlimited"' },
     { label: 'showFeedback', info: 'Legacy: "true" = feedback="instant", "false" = feedback="none"' },
     { label: 'points', info: 'Points awarded for a correct answer (match: partial credit per correct row)' },
     { label: 'minValue', info: 'Number/range: minimum value' },
@@ -418,6 +422,9 @@ const TAG_ATTR_VALUES: Record<string, Record<string, string[]>> = {
   'flex': {
     'align': ['start', 'center', 'end', 'stretch', 'baseline'],
     'wrap': ['true', 'false'],
+  },
+  'question-steps': {
+    'completed': ['keep', 'hide'],
   },
   'question': {
     'feedback': ['check', 'instant', 'none'],
