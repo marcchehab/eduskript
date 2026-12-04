@@ -221,6 +221,9 @@ function MarkdownRendererInner({ content, fileList, videoList, pageId, skriptId,
     if (newContent !== null && newContent !== currentContent) notify(newContent)
   }, [])
 
+  // Table gizmo: reads the current source (event handlers and render of the gizmo).
+  const stableGetSource = useCallback(() => contentRef.current, [])
+
   const isEditable = Boolean(onContentChange)
 
   // Memoize the components map — only recreated when files or pageId change.
@@ -246,8 +249,9 @@ function MarkdownRendererInner({ content, fileList, videoList, pageId, skriptId,
       onMoleculeChange: stableOnMoleculeChange,
       aiFeedbackSolution: isEditable ? aiFeedbackSolution : undefined,
       onSourceRewrite: isEditable ? stableOnSourceRewrite : undefined,
+      getSource: isEditable ? stableGetSource : undefined,
     })
-  }, [files, pageId, skriptId, karaClues, pageLanguage, stableOnImageWidthChange, stableOnExcalidrawEdit, stableOnSpacerChange, stableOnMuxVideoChange, stableOnYoutubeStartTimeChange, stableOnYoutubeLayoutChange, stableOnTagAttributeChange, stableOnMoleculeChange, aiFeedbackSolution, stableOnSourceRewrite, isEditable])
+  }, [files, pageId, skriptId, karaClues, pageLanguage, stableOnImageWidthChange, stableOnExcalidrawEdit, stableOnSpacerChange, stableOnMuxVideoChange, stableOnYoutubeStartTimeChange, stableOnYoutubeLayoutChange, stableOnTagAttributeChange, stableOnMoleculeChange, aiFeedbackSolution, stableOnSourceRewrite, stableGetSource, isEditable])
 
   // Capture scroll position before any DOM changes
   useLayoutEffect(() => {

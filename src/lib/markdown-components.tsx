@@ -69,6 +69,7 @@ import { OnlyFor } from '@/components/markdown/only-for'
 import { AIFeedback } from '@/components/markdown/ai-feedback'
 import { AiFeedbackSolutionGizmo, type AiFeedbackSolutionApi } from '@/components/markdown/ai-feedback-solution-gizmo'
 import { QuestionGizmo, type SourceRewrite } from '@/components/markdown/question-gizmo'
+import { TableGizmo, EditableCell } from '@/components/markdown/table-gizmo'
 import { QuestionSteps } from '@/components/markdown/question-steps'
 import { parseKaraLevel, karaAssetNames, karaSpeakers } from '@/lib/kara/world'
 import { EvidenceBoard } from '@/components/markdown/evidence-board'
@@ -300,7 +301,8 @@ interface CreateMarkdownComponentsOptions {
   onTagAttributeChange?: (tag: string, line: number, attr: string, value: string | null) => void  // Stable callback for gizmos that set one attribute
   onMoleculeChange?: (smiles: string, newMarkdown: string, line?: number) => void  // Stable callback for the <molecule> resize/align gizmos
   aiFeedbackSolution?: AiFeedbackSolutionApi  // Editor only: "Provide solution" gizmo on <ai-feedback>
-  onSourceRewrite?: SourceRewrite  // Editor only: apply a rewrite to the page source (quiz gizmo on <question>)
+  onSourceRewrite?: SourceRewrite  // Editor only: apply a rewrite to the page source (quiz gizmo on <question>, table gizmo)
+  getSource?: () => string  // Editor only: current page source (table gizmo reads cell text and structure from it)
   optimizeImages?: boolean  // Enable Next.js Image optimization (only safe for public pages)
   isExam?: boolean  // Exam page: hide code-block copy buttons by default
   pageLanguage?: string | null  // Site language (e.g. "de-CH"); default language of <newsletter>
@@ -330,7 +332,7 @@ export function createMarkdownComponents(
   files: SkriptFilesData,
   options?: CreateMarkdownComponentsOptions
 ): Record<string, ComponentType<any>> {
-  const { pageId, ownerPageSlug, skriptId, onImageWidthChange, organizationSlug, onExcalidrawEdit, onSpacerChange, onMuxVideoChange, onYoutubeStartTimeChange, onYoutubeLayoutChange, onTagAttributeChange, onMoleculeChange, aiFeedbackSolution, onSourceRewrite, optimizeImages, isExam, pageNav, karaClues, pageLanguage, tikzRender } = options ?? {}
+  const { pageId, ownerPageSlug, skriptId, onImageWidthChange, organizationSlug, onExcalidrawEdit, onSpacerChange, onMuxVideoChange, onYoutubeStartTimeChange, onYoutubeLayoutChange, onTagAttributeChange, onMoleculeChange, aiFeedbackSolution, onSourceRewrite, getSource, optimizeImages, isExam, pageNav, karaClues, pageLanguage, tikzRender } = options ?? {}
 
   // Shared by <assess> and its alias <ai-feedback>.
   const renderAssess = (props: Record<string, unknown>, ai: boolean) => {
@@ -1119,6 +1121,17 @@ export function createMarkdownComponents(
     ),
     'excalidraw-image': ExcalidrawImageComponent,
     'question': QuizQuestionComponent,
+    // Table gizmo (editor preview only): edit cells in place, rows/columns,
+    // merge/split, widths — see components/markdown/table-gizmo.tsx.
+    ...(onSourceRewrite && getSource ? {
+      'table': (props: React.HTMLAttributes<HTMLTableElement> & Record<string, unknown>) => {
+        const line = toLine(props['data-source-line-start'] ?? props['dataSourceLineStart'])
+        if (!line) return <table {...props} />
+        return <TableGizmo {...props} line={line} rewrite={onSourceRewrite} getSource={getSource} />
+      },
+      'td': (props: React.HTMLAttributes<HTMLTableCellElement>) => <EditableCell tag="td" {...props} />,
+      'th': (props: React.HTMLAttributes<HTMLTableCellElement>) => <EditableCell tag="th" {...props} />,
+    } : {}),
     'quiz-option': QuizOptionComponent,
     'answer': QuizOptionComponent,
     'survey': Survey,

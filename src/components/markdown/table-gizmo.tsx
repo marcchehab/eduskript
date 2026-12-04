@@ -1,0 +1,631 @@
+'use client'
+
+import {
+  createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState,
+  type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent, type ReactNode,
+} from 'react'
+import {
+  AlignCenter, AlignLeft, AlignRight, BetweenHorizontalEnd, BetweenHorizontalStart, BetweenVerticalEnd,
+  BetweenVerticalStart, PanelTop, Table2, TableCellsMerge, TableCellsSplit, Trash2,
+} from 'lucide-react'
+import {
+  cellAt, cellCovering, cellDisplayText, deleteColumn, deleteRow, findTable, insertColumn, insertRow, layout,
+  mergeCells, mergeRect, setCellText, setColumnAlign, setColumnWidths, setHeader, splitCell, writeTable,
+  type Align, type PlacedCell, type TableModel,
+} from '@/lib/table-source'
+import type { SourceRewrite } from './question-gizmo'
+
+/** Source position of a cell: row in the model, index within the row's cells. */
+interface Pos { row: number; index: number }
+
+const samePos = (a: Pos | null | undefined, b: Pos | null | undefined) => !!a && !!b && a.row === b.row && a.index === b.index
+
+interface CellApi {
+  table: HTMLTableElement | null
+  /** DOM (tr.rowIndex, td.cellIndex) → model position, or null (no such cell in the source). */
+  toPos: (domRow: number, cellIndex: number) => Pos | null
+  editing: Pos | null
+  isSelected: (pos: Pos) => boolean
+  draft: string
+  /** Select the whole text when the textarea opens (Tab), else caret at the end (click). */
+  selectAll: boolean
+  setDraft: (text: string) => void
+  onCellMouseDown: (e: ReactMouseEvent, pos: Pos) => void
+  onCellMouseEnter: (e: ReactMouseEvent, pos: Pos) => void
+  onKeyDown: (e: ReactKeyboardEvent<HTMLTextAreaElement>, pos: Pos) => void
+  onBlur: (e: React.FocusEvent<HTMLTextAreaElement>, pos: Pos) => void
+}
+
+const CellContext = createContext<CellApi | null>(null)
+
+/**
+ * `td` / `th` in the editor preview. Inside an editable table (TableGizmo) it
+ * reports clicks with its source position and swaps its content for a textarea
+ * while it is the cell being edited. Its position comes from the DOM
+ * (tr.rowIndex, td.cellIndex), read after mount: the rendered table and the
+ * source agree on rows and cell order unless the preview is stale (then the
+ * lookups find nothing or another cell of the same table; the next render fixes it).
+ * Outside an editable table it renders the plain element.
+ */
+export function EditableCell({ tag, children, ...props }: HTMLAttributes<HTMLTableCellElement> & { tag: 'td' | 'th'; children?: ReactNode }) {
+  const api = useContext(CellContext)
+  const ref = useRef<HTMLTableCellElement>(null)
+  const [dom, setDom] = useState<[number, number] | null>(null)
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || !api) return
+    // A table nested in a cell has no gizmo of its own; its cells are not ours.
+    const own = el.closest('table') === api.table
+    const tr = el.parentElement as HTMLTableRowElement | null
+    const next: [number, number] | null = own && tr ? [tr.rowIndex, el.cellIndex] : null
+    // DOM-derived, stored only when it changed: converges after one extra render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (next?.[0] !== dom?.[0] || next?.[1] !== dom?.[1]) setDom(next)
+  }, [api, dom])
+
+  const Tag = tag
+  const pos = api && dom ? api.toPos(dom[0], dom[1]) : null
+  if (!api || !pos) return <Tag {...props} ref={ref}>{children}</Tag>
+
+  const editing = samePos(api.editing, pos)
+  const selected = api.isSelected(pos)
+  const className = [
+    props.className,
+    'cursor-text',
+    editing ? 'outline-2 -outline-offset-2 outline-primary' : '',
+    selected && !editing ? 'bg-primary/15' : '',
+  ].filter(Boolean).join(' ')
+
+  return (
+    <Tag
+      {...props}
+      ref={ref}
+      className={className}
+      data-table-cell=""
+      onMouseDown={(e) => api.onCellMouseDown(e, pos)}
+      onMouseEnter={(e) => api.onCellMouseEnter(e, pos)}
+    >
+      {editing ? <CellTextarea api={api} pos={pos} /> : children}
+    </Tag>
+  )
+}
+
+function CellTextarea({ api, pos }: { api: CellApi; pos: Pos }) {
+  const ref = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.focus()
+    if (api.selectAll) el.select()
+    else el.setSelectionRange(el.value.length, el.value.length)
+    // Only on open: later renders must not move the caret.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [api.draft])
+  return (
+    <textarea
+      ref={ref}
+      value={api.draft}
+      rows={1}
+      aria-label="Cell text (markdown)"
+      onChange={(e) => api.setDraft(e.target.value)}
+      onKeyDown={(e) => api.onKeyDown(e, pos)}
+      onBlur={(e) => api.onBlur(e, pos)}
+      className="block w-full min-w-[3rem] resize-none overflow-hidden border-0 bg-transparent p-0 font-mono text-[0.9em] leading-snug text-foreground outline-none"
+    />
+  )
+}
+
+interface TableGizmoProps extends HTMLAttributes<HTMLTableElement> {
+  /** 1-based source line of the table (data-source-line-start). */
+  line: number
+  rewrite: SourceRewrite
+  getSource: () => string
+  children?: ReactNode
+}
+
+type RunResult = { content: string | null; active?: Pos | null; select?: boolean }
+
+/**
+ * Editor-only table editing (dashboard preview, never for students): click a
+ * cell to edit its markdown in place, Tab / Shift+Tab move between cells (Tab
+ * in the last cell adds a row), drag or Shift+click to select several cells.
+ * While a cell is active a bar above the table inserts/deletes rows and
+ * columns, aligns the column, toggles the header row, merges/splits cells, and
+ * the column borders can be dragged. Every write goes through
+ * lib/table-source.ts: leaving a cell rewrites only that cell's text; the
+ * other operations rewrite the table, as a pipe table when possible and as an
+ * HTML <table> when merges or widths need it.
+ *
+ * Reads the current source through getSource(); a rewrite that finds no table
+ * on `line` (stale preview) does nothing.
+ */
+export function TableGizmo({ line, rewrite, getSource, children, ...tableProps }: TableGizmoProps) {
+  const wrapperRef = useRef<HTMLDivElement>(null)
+  const [tableEl, setTableEl] = useState<HTMLTableElement | null>(null)
+  const [active, setActive] = useState<Pos | null>(null)
+  const [selEnd, setSelEnd] = useState<Pos | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [original, setOriginal] = useState('')
+  const [converted, setConverted] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [selectAll, setSelectAll] = useState(false)
+  const dragging = useRef(false)
+  // Mirrors of state for event handlers that run between renders.
+  const activeRef = useRef<Pos | null>(null)
+  const editingRef = useRef(false)
+  useEffect(() => {
+    activeRef.current = active
+    editingRef.current = editing
+  })
+
+  const source = getSource()
+  const model = findTable(source, line)
+  // A pipe table without a header row renders an empty header row first.
+  const rowOffset = model && model.kind === 'markdown' && !model.header ? 1 : 0
+
+  const toPos = useCallback((domRow: number, cellIndex: number): Pos | null => {
+    const row = domRow - rowOffset
+    return model?.rows[row]?.[cellIndex] ? { row, index: cellIndex } : null
+  }, [model, rowOffset])
+
+  // Selection rectangle on the grid (grown to whole cells), when more than one cell.
+  const anchorCell = model && active ? cellAt(model, active.row, active.index) : null
+  const endCell = model && selEnd ? cellAt(model, selEnd.row, selEnd.index) : null
+  const rect = model && anchorCell && endCell && !samePos(active, selEnd)
+    ? mergeRect(model, anchorCell.r, anchorCell.c, endCell.r, endCell.c)
+    : null
+
+  const isSelected = useCallback((pos: Pos) => {
+    if (!model || !rect) return false
+    const x = cellAt(model, pos.row, pos.index)
+    return !!x && x.r >= rect[0] && x.r <= rect[2] && x.c >= rect[1] && x.c <= rect[3]
+  }, [model, rect])
+
+  /** Apply the draft of the cell being edited to `content`. */
+  const withDraft = useCallback((content: string): string => {
+    const pos = activeRef.current
+    if (!pos || !editingRef.current || draft === original) return content
+    return setCellText(content, line, pos.row, pos.index, draft) ?? content
+  }, [draft, original, line])
+
+  /** Open `pos` for editing, its text read from `content`. */
+  const openCell = useCallback((pos: Pos | null, content: string, select = false) => {
+    const m = findTable(content, line)
+    const cell = pos && m?.rows[pos.row]?.[pos.index]
+    if (!pos || !m || !cell) {
+      setActive(null); setSelEnd(null); setEditing(false)
+      activeRef.current = null; editingRef.current = false
+      return
+    }
+    const text = cellDisplayText(m, cell)
+    setActive(pos); setSelEnd(pos); setEditing(true); setDraft(text); setOriginal(text); setSelectAll(select)
+    activeRef.current = pos; editingRef.current = true
+  }, [line])
+
+  /**
+   * Run one rewrite (draft commit + operation in a single write, so the
+   * second never runs on content the editor has not seen yet), then move the
+   * active cell. `active: undefined` keeps the current one.
+   */
+  const run = useCallback((fn: (content: string) => RunResult) => {
+    let result: RunResult = { content: null }
+    let base = ''
+    rewrite((c) => {
+      base = c
+      result = fn(c)
+      return result.content
+    })
+    if (result.active !== undefined) openCell(result.active, result.content ?? base, result.select)
+  }, [rewrite, openCell])
+
+  const close = useCallback(() => {
+    run((c) => {
+      const next = withDraft(c)
+      return { content: next === c ? null : next, active: null }
+    })
+  }, [run, withDraft])
+
+  /** Apply a structural operation on the active cell; keep editing the cell now at grid slot `slot`. */
+  const applyOp = useCallback((
+    op: (m: TableModel, cell: PlacedCell) => TableModel | null,
+    slot: (cell: PlacedCell, before: TableModel, after: TableModel) => [number, number],
+    refusal?: string,
+  ) => {
+    const pos = activeRef.current
+    if (!pos) return
+    run((c) => {
+      const base = withDraft(c)
+      const m = findTable(base, line)
+      const cell = m && cellAt(m, pos.row, pos.index)
+      const next = m && cell ? op(m, cell) : null
+      if (!m || !cell || !next) {
+        if (refusal) setNotice(refusal)
+        return { content: base === c ? null : base }
+      }
+      if (m.kind === 'markdown' && next.kind === 'html') setConverted(true)
+      setNotice(null)
+      const out = writeTable(base, next)
+      const after = findTable(out, line)
+      const [r, col] = slot(cell, m, next)
+      const target = after && cellCovering(after, Math.min(r, after.rows.length - 1), col)
+      return { content: out, active: target ? { row: target.r, index: target.index } : null }
+    })
+  }, [run, withDraft, line])
+
+  const move = useCallback((dir: 1 | -1) => {
+    const pos = activeRef.current
+    if (!pos) return
+    run((c) => {
+      const base = withDraft(c)
+      const m = findTable(base, line)
+      if (!m) return { content: base === c ? null : base, active: null }
+      const order = m.rows.flatMap((row, r) => row.map((_, index) => ({ row: r, index })))
+      const i = order.findIndex((p) => samePos(p, pos))
+      if (dir === 1 && i === order.length - 1) {
+        // Tab in the last cell: new row below, like Word.
+        const last = cellAt(m, pos.row, pos.index)!
+        const out = writeTable(base, insertRow(m, last, 'below'))
+        return { content: out, active: { row: m.rows.length, index: 0 }, select: true }
+      }
+      const next = order[Math.max(0, i + dir)] ?? pos
+      return { content: base === c ? null : base, active: next, select: true }
+    })
+  }, [run, withDraft, line])
+
+  const onCellMouseDown = useCallback((e: ReactMouseEvent, pos: Pos) => {
+    if (e.button !== 0) return
+    if (editingRef.current && samePos(activeRef.current, pos) && (e.target as HTMLElement).tagName === 'TEXTAREA') return
+    // Keep focus where it is: switching cells commits through run(), not through blur.
+    e.preventDefault()
+    setNotice(null)
+    if (e.shiftKey && activeRef.current) {
+      run((c) => {
+        const next = withDraft(c)
+        return { content: next === c ? null : next }
+      })
+      setEditing(false)
+      editingRef.current = false
+      setSelEnd(pos)
+      return
+    }
+    dragging.current = true
+    if (samePos(activeRef.current, pos) && editingRef.current) return
+    run((c) => {
+      const next = withDraft(c)
+      return { content: next === c ? null : next, active: pos }
+    })
+  }, [run, withDraft])
+
+  const onCellMouseEnter = useCallback((e: ReactMouseEvent, pos: Pos) => {
+    if (!dragging.current || !(e.buttons & 1) || !activeRef.current) return
+    if (samePos(pos, activeRef.current)) {
+      setSelEnd(pos)
+      setEditing(true)
+      editingRef.current = true
+      return
+    }
+    // Dragging over another cell: select instead of editing (draft is unchanged at this point).
+    setEditing(false)
+    editingRef.current = false
+    setSelEnd(pos)
+  }, [])
+
+  useEffect(() => {
+    const up = () => { dragging.current = false }
+    window.addEventListener('mouseup', up)
+    return () => window.removeEventListener('mouseup', up)
+  }, [])
+
+  const onKeyDown = useCallback((e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Tab') {
+      e.preventDefault()
+      move(e.shiftKey ? -1 : 1)
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      openCell(null, '')
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      // Save shortcut while typing in a cell: the page editor saves its
+      // content state, which only sees the draft after a re-render. So hold
+      // the key back (stopPropagation stops it before the window listener),
+      // commit the draft, and send the shortcut again 100 ms later.
+      e.preventDefault()
+      e.stopPropagation()
+      run((c) => {
+        const next = withDraft(c)
+        return { content: next === c ? null : next }
+      })
+      setOriginal(draft)
+      const init = { key: 's', ctrlKey: e.ctrlKey, metaKey: e.metaKey, bubbles: true }
+      setTimeout(() => window.dispatchEvent(new KeyboardEvent('keydown', init)), 100)
+    }
+  }, [move, openCell, run, withDraft, draft])
+
+  const onBlur = useCallback((e: React.FocusEvent<HTMLTextAreaElement>, pos: Pos) => {
+    // Ignore the blur of a cell that is no longer the active one (it was
+    // committed by the move), and focus moving within the gizmo.
+    if (!samePos(activeRef.current, pos) || !editingRef.current) return
+    if (e.relatedTarget && wrapperRef.current?.contains(e.relatedTarget as Node)) return
+    close()
+  }, [close])
+
+  // Links in cells would navigate away from the editor.
+  const onClickCapture = (e: ReactMouseEvent) => {
+    if ((e.target as HTMLElement).closest('[data-table-cell] a')) e.preventDefault()
+  }
+
+  const api: CellApi | null = model ? {
+    table: tableEl,
+    toPos,
+    editing: editing ? active : null,
+    isSelected,
+    draft,
+    selectAll,
+    setDraft,
+    onCellMouseDown,
+    onCellMouseEnter,
+    onKeyDown,
+    onBlur,
+  } : null
+
+  const showBar = !!model && !!active && !!anchorCell
+
+  return (
+    <div ref={wrapperRef} className="relative" data-table-gizmo="" data-interactive="" onClickCapture={onClickCapture}>
+      {showBar && (
+        <TableBar
+          model={model!}
+          cell={anchorCell!}
+          rect={rect}
+          converted={converted}
+          notice={notice}
+          applyOp={applyOp}
+        />
+      )}
+      <CellContext.Provider value={api}>
+        <table ref={setTableEl} {...tableProps}>{children}</table>
+      </CellContext.Provider>
+      {showBar && tableEl && (
+        <ColumnResizer
+          table={tableEl}
+          model={model!}
+          rowOffset={rowOffset}
+          onResize={(widths) => applyOp(
+            (m) => setColumnWidths(m, widths),
+            (cell) => [cell.r, cell.c],
+          )}
+        />
+      )}
+    </div>
+  )
+}
+
+// Buttons must not take focus: the cell's textarea keeps it, so its draft is
+// committed together with the operation (one rewrite) instead of on blur.
+const keepFocus = (e: ReactMouseEvent) => e.preventDefault()
+
+function BarButton({ label, onClick, disabled, active, children, title }: {
+  label: string
+  onClick: () => void
+  disabled?: boolean
+  active?: boolean
+  children: ReactNode
+  title?: string
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={title ?? label}
+      aria-pressed={active}
+      disabled={disabled}
+      onMouseDown={keepFocus}
+      onClick={onClick}
+      className={`${btn} ${active ? pressed : ''}`}
+    >
+      {children}
+    </button>
+  )
+}
+
+const btn = 'inline-flex h-6 min-w-6 items-center justify-center gap-1 rounded px-1 text-xs hover:bg-accent disabled:pointer-events-none disabled:opacity-40'
+const pressed = 'bg-accent text-foreground'
+
+function TableBar({ model, cell, rect, converted, notice, applyOp }: {
+  model: TableModel
+  cell: PlacedCell
+  rect: [number, number, number, number] | null
+  converted: boolean
+  notice: string | null
+  applyOp: (
+    op: (m: TableModel, cell: PlacedCell) => TableModel | null,
+    slot: (cell: PlacedCell, before: TableModel, after: TableModel) => [number, number],
+    refusal?: string,
+  ) => void
+}) {
+  const { nRows, nCols } = layout(model)
+  const merged = cell.rowspan > 1 || cell.colspan > 1
+  const crossesHeader = !!rect && model.header && rect[0] === 0 && rect[2] > 0
+  const headerBlocked = !model.header && layout(model).cells.some((x) => x.r === 0 && x.rowspan > 1)
+  const align: Align = cell.align
+  const sep = <span className="mx-0.5 h-4 w-px bg-border" />
+
+  return (
+    <div
+      className="not-prose absolute bottom-full left-0 z-20 mb-1 flex flex-wrap items-center gap-0.5 rounded-md border border-border bg-background px-1.5 py-0.5 font-sans text-xs! text-muted-foreground shadow-sm"
+      data-table-bar=""
+      onMouseDown={keepFocus}
+    >
+      <Table2 className="mr-0.5 h-3.5 w-3.5 shrink-0" />
+      <BarButton label="Insert row above" onClick={() => applyOp((m, x) => insertRow(m, x, 'above'), (x) => [x.r + 1, x.c])}>
+        <BetweenHorizontalStart className="h-3.5 w-3.5" />
+      </BarButton>
+      <BarButton label="Insert row below" onClick={() => applyOp((m, x) => insertRow(m, x, 'below'), (x) => [x.r, x.c])}>
+        <BetweenHorizontalEnd className="h-3.5 w-3.5" />
+      </BarButton>
+      <BarButton label="Delete row" disabled={nRows <= cell.rowspan} onClick={() => applyOp(deleteRow, (x) => [x.r, x.c])}>
+        <Trash2 className="h-3.5 w-3.5" /><span>Row</span>
+      </BarButton>
+      {sep}
+      <BarButton label="Insert column left" onClick={() => applyOp((m, x) => insertColumn(m, x, 'left'), (x) => [x.r, x.c + 1])}>
+        <BetweenVerticalStart className="h-3.5 w-3.5" />
+      </BarButton>
+      <BarButton label="Insert column right" onClick={() => applyOp((m, x) => insertColumn(m, x, 'right'), (x) => [x.r, x.c])}>
+        <BetweenVerticalEnd className="h-3.5 w-3.5" />
+      </BarButton>
+      <BarButton label="Delete column" disabled={nCols <= cell.colspan} onClick={() => applyOp(deleteColumn, (x, _b, after) => [x.r, Math.min(x.c, layout(after).nCols - 1)])}>
+        <Trash2 className="h-3.5 w-3.5" /><span>Column</span>
+      </BarButton>
+      {sep}
+      {(['left', 'center', 'right'] as const).map((a) => {
+        const Icon = a === 'left' ? AlignLeft : a === 'center' ? AlignCenter : AlignRight
+        const on = align === a
+        return (
+          <BarButton
+            key={a}
+            label={`Align column ${a}`}
+            title={on ? `Aligned ${a}. Click to reset.` : `Align column ${a}`}
+            active={on}
+            onClick={() => applyOp((m, x) => setColumnAlign(m, x, on ? null : a), (x) => [x.r, x.c])}
+          >
+            <Icon className="h-3.5 w-3.5" />
+          </BarButton>
+        )
+      })}
+      {sep}
+      <BarButton
+        label="Header row"
+        title={headerBlocked ? 'A cell of the first row spans into the second: split it first.' : model.header ? 'Header row on. Click to turn off.' : 'Header row off. Click to turn on.'}
+        active={model.header}
+        disabled={headerBlocked}
+        onClick={() => applyOp((m) => setHeader(m, !m.header), (x) => [x.r, x.c])}
+      >
+        <PanelTop className="h-3.5 w-3.5" /><span>Header</span>
+      </BarButton>
+      {sep}
+      <BarButton
+        label="Merge cells"
+        title={!rect ? 'Select several cells first (drag, or Shift+click).' : crossesHeader ? 'The header row cannot be merged with the rows below.' : 'Merge the selected cells (converts to an HTML table)'}
+        disabled={!rect || crossesHeader}
+        onClick={() => rect && applyOp((m) => mergeCells(m, rect[0], rect[1], rect[2], rect[3]), () => [rect[0], rect[1]])}
+      >
+        <TableCellsMerge className="h-3.5 w-3.5" /><span>Merge</span>
+      </BarButton>
+      <BarButton label="Split cell" disabled={!merged || !!rect} onClick={() => applyOp(splitCell, (x) => [x.r, x.c])}>
+        <TableCellsSplit className="h-3.5 w-3.5" /><span>Split</span>
+      </BarButton>
+      {model.kind === 'html' && (
+        <span className="ml-1 text-amber-600 dark:text-amber-400" title="Merged cells and column widths need an HTML table. Cell text is still markdown.">
+          {converted ? 'Converted to HTML table' : 'HTML table'}
+        </span>
+      )}
+      {notice && <span className="ml-1 text-amber-600 dark:text-amber-400">{notice}</span>}
+    </div>
+  )
+}
+
+/**
+ * Drag handles on the inner column borders. Dropping a border sets every
+ * column's width as a percentage of the table width (measured from the
+ * rendered cells), which converts a pipe table to HTML.
+ */
+function ColumnResizer({ table, model, rowOffset, onResize }: {
+  table: HTMLTableElement
+  model: TableModel
+  rowOffset: number
+  onResize: (widths: string[]) => void
+}) {
+  const [edges, setEdges] = useState<number[] | null>(null)
+  const [box, setBox] = useState<{ top: number; height: number; left: number; width: number } | null>(null)
+  const [drag, setDrag] = useState<{ index: number; startX: number; dx: number } | null>(null)
+
+  const measure = useCallback(() => {
+    const { cells, nCols } = layout(model)
+    const t = table.getBoundingClientRect()
+    const wrapper = table.parentElement!.getBoundingClientRect()
+    // Right edge of each column, from a single-column cell that ends there.
+    const rights: number[] = []
+    for (let c = 0; c < nCols; c++) {
+      const x = cells.find((cell) => cell.c + cell.colspan - 1 === c && cell.colspan === 1)
+        ?? cells.find((cell) => cell.c + cell.colspan - 1 === c)
+      const el = x ? table.rows[x.r + rowOffset]?.cells[x.index] : null
+      if (!el) { setEdges(null); return }
+      rights.push(el.getBoundingClientRect().right - t.left)
+    }
+    const nextBox = { top: t.top - wrapper.top, height: t.height, left: t.left - wrapper.left, width: t.width }
+    // Only store real changes: this runs after every render.
+    setEdges((prev) => (prev && prev.length === rights.length && prev.every((v, i) => v === rights[i]) ? prev : rights))
+    setBox((prev) => (prev && JSON.stringify(prev) === JSON.stringify(nextBox) ? prev : nextBox))
+  }, [table, model, rowOffset])
+
+  // After every render (cell text changes column widths without resizing the
+  // table) and on resize.
+  useLayoutEffect(measure)
+  useEffect(() => {
+    const ro = new ResizeObserver(measure)
+    ro.observe(table)
+    return () => ro.disconnect()
+  }, [measure, table])
+
+  if (!edges || !box) return null
+  const MIN = 24
+
+  const onPointerDown = (index: number) => (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setDrag({ index, startX: e.clientX, dx: 0 })
+  }
+  const clampDx = (index: number, dx: number) => {
+    const left = index === 0 ? 0 : edges[index - 1]
+    const right = edges[index + 1]
+    return Math.max(left + MIN - edges[index], Math.min(right - MIN - edges[index], dx))
+  }
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!drag) return
+    setDrag({ ...drag, dx: clampDx(drag.index, e.clientX - drag.startX) })
+  }
+  const onPointerUp = () => {
+    if (!drag) return
+    const { index, dx } = drag
+    setDrag(null)
+    if (Math.abs(dx) < 2) return
+    const moved = edges.map((x, i) => (i === index ? x + dx : x))
+    const widths = moved.map((x, i) => x - (i === 0 ? 0 : moved[i - 1]))
+    const total = widths.reduce((a, b) => a + b, 0)
+    onResize(widths.map((w) => `${Math.round((w / total) * 1000) / 10}%`))
+  }
+
+  return (
+    <>
+      {edges.slice(0, -1).map((x, i) => {
+        const at = x + (drag?.index === i ? drag.dx : 0)
+        return (
+          <div
+            key={i}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={`Resize column ${i + 1}`}
+            title="Drag to set the column width (converts to an HTML table)"
+            onPointerDown={onPointerDown(i)}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onMouseDown={(e) => e.preventDefault()}
+            className="group absolute z-10 w-2 -translate-x-1/2 cursor-col-resize touch-none"
+            style={{ top: box.top, height: box.height, left: box.left + at }}
+            data-column-resizer=""
+          >
+            <div className={`mx-auto h-full w-0.5 ${drag?.index === i ? 'bg-primary' : 'bg-transparent group-hover:bg-primary/50'}`} />
+          </div>
+        )
+      })}
+    </>
+  )
+}
