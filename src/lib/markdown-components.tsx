@@ -68,6 +68,7 @@ import { SensorLab } from '@/components/markdown/sensor-lab'
 import { OnlyFor } from '@/components/markdown/only-for'
 import { AIFeedback } from '@/components/markdown/ai-feedback'
 import { AiFeedbackSolutionGizmo, type AiFeedbackSolutionApi } from '@/components/markdown/ai-feedback-solution-gizmo'
+import { QuestionGizmo, type SourceRewrite } from '@/components/markdown/question-gizmo'
 import { parseKaraLevel, karaAssetNames, karaSpeakers } from '@/lib/kara/world'
 import { EvidenceBoard } from '@/components/markdown/evidence-board'
 import type { KaraPageClue } from '@/lib/kara/world'
@@ -298,6 +299,7 @@ interface CreateMarkdownComponentsOptions {
   onTagAttributeChange?: (tag: string, line: number, attr: string, value: string | null) => void  // Stable callback for gizmos that set one attribute
   onMoleculeChange?: (smiles: string, newMarkdown: string, line?: number) => void  // Stable callback for the <molecule> resize/align gizmos
   aiFeedbackSolution?: AiFeedbackSolutionApi  // Editor only: "Provide solution" gizmo on <ai-feedback>
+  onSourceRewrite?: SourceRewrite  // Editor only: apply a rewrite to the page source (quiz gizmo on <question>)
   optimizeImages?: boolean  // Enable Next.js Image optimization (only safe for public pages)
   isExam?: boolean  // Exam page: hide code-block copy buttons by default
   pageLanguage?: string | null  // Site language (e.g. "de-CH"); default language of <newsletter>
@@ -327,7 +329,7 @@ export function createMarkdownComponents(
   files: SkriptFilesData,
   options?: CreateMarkdownComponentsOptions
 ): Record<string, ComponentType<any>> {
-  const { pageId, ownerPageSlug, skriptId, onImageWidthChange, organizationSlug, onExcalidrawEdit, onSpacerChange, onMuxVideoChange, onYoutubeStartTimeChange, onYoutubeLayoutChange, onTagAttributeChange, onMoleculeChange, aiFeedbackSolution, optimizeImages, isExam, pageNav, karaClues, pageLanguage, tikzRender } = options ?? {}
+  const { pageId, ownerPageSlug, skriptId, onImageWidthChange, organizationSlug, onExcalidrawEdit, onSpacerChange, onMuxVideoChange, onYoutubeStartTimeChange, onYoutubeLayoutChange, onTagAttributeChange, onMoleculeChange, aiFeedbackSolution, onSourceRewrite, optimizeImages, isExam, pageNav, karaClues, pageLanguage, tikzRender } = options ?? {}
 
   // Shared by <assess> and its alias <ai-feedback>.
   const renderAssess = (props: Record<string, unknown>, ai: boolean) => {
@@ -935,7 +937,21 @@ export function createMarkdownComponents(
     // annotation SVGs portaled into it survive Question re-renders.
     const sectionId = (props['data-section-id'] ?? props['dataSectionId']) as string | undefined
     const dynamicHeight = (props['data-dynamic-height'] ?? props['dataDynamicHeight']) as string | undefined
+    const line = toLine(props['data-source-line-start'] ?? props['dataSourceLineStart'])
     return (
+      <>
+      {onSourceRewrite && line && (
+        <QuestionGizmo
+          line={line}
+          type={props['type']}
+          feedback={feedbackRaw}
+          attempts={attemptsRaw}
+          hasId={id !== ''}
+          rewrite={onSourceRewrite}
+        >
+          {children}
+        </QuestionGizmo>
+      )}
       <div data-section-id={sectionId} data-dynamic-height={dynamicHeight}>
         <Question
           id={id}
@@ -962,6 +978,7 @@ export function createMarkdownComponents(
           {children}
         </Question>
       </div>
+      </>
     )
   }
 

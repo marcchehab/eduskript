@@ -211,6 +211,16 @@ function MarkdownRendererInner({ content, fileList, videoList, pageId, skriptId,
     onUploaded: () => onFilesChangedRef.current?.(),
   }), [])
 
+  // Quiz gizmo on <question> (question-gizmo.tsx): run a source rewrite
+  // (lib/quiz-source.ts) on the current content. null = tag not found, no-op.
+  const stableOnSourceRewrite = useCallback((rewrite: (content: string) => string | null) => {
+    const currentContent = contentRef.current
+    const notify = onContentChangeRef.current
+    if (!notify || !currentContent) return
+    const newContent = rewrite(currentContent)
+    if (newContent !== null && newContent !== currentContent) notify(newContent)
+  }, [])
+
   const isEditable = Boolean(onContentChange)
 
   // Memoize the components map — only recreated when files or pageId change.
@@ -235,8 +245,9 @@ function MarkdownRendererInner({ content, fileList, videoList, pageId, skriptId,
       onTagAttributeChange: stableOnTagAttributeChange,
       onMoleculeChange: stableOnMoleculeChange,
       aiFeedbackSolution: isEditable ? aiFeedbackSolution : undefined,
+      onSourceRewrite: isEditable ? stableOnSourceRewrite : undefined,
     })
-  }, [files, pageId, skriptId, karaClues, pageLanguage, stableOnImageWidthChange, stableOnExcalidrawEdit, stableOnSpacerChange, stableOnMuxVideoChange, stableOnYoutubeStartTimeChange, stableOnYoutubeLayoutChange, stableOnTagAttributeChange, stableOnMoleculeChange, aiFeedbackSolution, isEditable])
+  }, [files, pageId, skriptId, karaClues, pageLanguage, stableOnImageWidthChange, stableOnExcalidrawEdit, stableOnSpacerChange, stableOnMuxVideoChange, stableOnYoutubeStartTimeChange, stableOnYoutubeLayoutChange, stableOnTagAttributeChange, stableOnMoleculeChange, aiFeedbackSolution, stableOnSourceRewrite, isEditable])
 
   // Capture scroll position before any DOM changes
   useLayoutEffect(() => {

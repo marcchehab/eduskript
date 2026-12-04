@@ -1381,6 +1381,18 @@ function extractOptionsInfo(children: ReactNode, type: QuestionType) {
   return { correctIndices, optionLabels }
 }
 
+/**
+ * Label text and correct flag of every `<answer>`, in dense index order (the
+ * same order as the rendered options and quiz-source.ts). For the editor's quiz
+ * gizmo (question-gizmo.tsx).
+ */
+export function answerSummary(children: ReactNode): Array<{ label: string; correct: boolean }> {
+  return Children.toArray(children).filter(isAnswerElement).map((el) => ({
+    label: extractTextFromChildren(splitAnswerContent(el.props).label).trim(),
+    correct: isCorrect(el.props),
+  }))
+}
+
 // Router: branch on whether we're inside a <Survey> region. Both predicates
 // must hold — the page-level SurveyProvider is mounted whenever ANY <survey>
 // tag exists on the page, so its presence alone would wrongly survey-mode a
