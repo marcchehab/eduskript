@@ -522,6 +522,12 @@ export interface CharMap {
   ends: number[]
 }
 
+/** Whether src[j] is part of a continuation line's blockquote prefix (`> `). */
+function inLinePrefix(src: string, j: number): boolean {
+  const nl = src.lastIndexOf('\n', j - 1)
+  return nl >= 0 && /^[ \t>]*$/.test(src.slice(nl + 1, j))
+}
+
 /** Text value → source alignment; null when a source character cannot be explained (entities). */
 function alignText(value: string, src: string, base: number): Array<[number, number]> | null {
   const out: Array<[number, number]> = []
@@ -532,7 +538,7 @@ function alignText(value: string, src: string, base: number): Array<[number, num
       continue
     }
     while (j < src.length && src[j] !== ch) {
-      if (/\s/.test(src[j]) || src[j] === '\\') j++
+      if (/\s/.test(src[j]) || src[j] === '\\' || (src[j] === '>' && inLinePrefix(src, j))) j++
       else return null
     }
     if (j >= src.length) return null

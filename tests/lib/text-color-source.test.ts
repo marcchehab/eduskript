@@ -202,6 +202,13 @@ describe('sourceCharMap', () => {
     expect(doc.slice(map.starts[3], map.ends[3])).toBe('c')
   })
 
+  it('maps paragraphs continued inside a blockquote (`> ` prefixes)', () => {
+    const doc = '> [!note] Title\n> Body text'
+    const map = sourceCharMap(doc, 1)!
+    expect(map.chars).toBe('[!note]TitleBodytext')
+    expect(doc.slice(map.starts[12], map.ends[15])).toBe('Body')
+  })
+
   it('finds list items and headings by line', () => {
     expect(sourceCharMap('# H1\n\n- one\n- two', 4)!.chars).toBe('two')
     expect(sourceCharMap('# Title', 1)!.chars).toBe('Title')
