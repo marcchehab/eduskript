@@ -325,7 +325,7 @@ inside it is invalid DOM nesting for React), and markdown in the cells renders t
 raw-HTML path of `rehypeMarkdownChildren` (rawOrigin text). An HTML block ends at a blank line, so
 the serializer never writes one inside the table and adds one after `</table>` when text follows
 directly. A pipe table whose header cells are all empty is the "no header row" form; CSS hides
-that `<thead>`. Tables inside re-parsed containers have no source line and get no gizmo.
+that `<thead>`. Tables inside re-parsed content (e.g. a `<question>` prompt) have no source line and get no gizmo; tables in `<flex-item>`/`<tab-item>` keep theirs (delimitContainerTags lets CommonMark parse them in place).
 
 **Deferred: exact source ranges (offset map).** The robust fix is to address
 an element by its character range instead of pattern + line + count:

@@ -69,7 +69,7 @@ In the preview you edit a table like in Word:
 
 A table stays a markdown pipe table as long as markdown can express it. Merged cells and column widths cannot be written as a pipe table, so the table is rewritten as an HTML `<table>` (the bar says *Converted to HTML table*). The cell text stays markdown. An HTML table stays HTML, also after you split all merged cells again.
 
-Limits: a header row without text is the "no header row" form and is hidden. Tables inside a component whose content is re-parsed (e.g. a `<flex-item>` without blank lines) have no source line and cannot be edited this way. HTML tables with `<tfoot>` or a table inside a table are not editable in the preview.
+Limits: a header row without text is the "no header row" form and is hidden. A table inside a quiz question's text has no source line in the preview and cannot be edited this way (edit it in the source). HTML tables with `<tfoot>` or a table inside a table are not editable in the preview.
 
 ---
 

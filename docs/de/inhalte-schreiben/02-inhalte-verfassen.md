@@ -69,7 +69,7 @@ In der Vorschau bearbeitest du eine Tabelle wie in Word:
 
 Eine Tabelle bleibt eine Markdown-Pipe-Tabelle, solange Markdown sie ausdrücken kann. Verbundene Zellen und Spaltenbreiten gehen in einer Pipe-Tabelle nicht, deshalb wird die Tabelle dann als HTML-`<table>` geschrieben (die Leiste zeigt *Converted to HTML table*). Der Zelltext bleibt Markdown. Eine HTML-Tabelle bleibt HTML, auch wenn du alle Verbindungen wieder aufhebst.
 
-Grenzen: Eine Kopfzeile ohne Text ist die Form «keine Kopfzeile» und wird nicht angezeigt. Tabellen in einer Komponente, deren Inhalt neu eingelesen wird (z. B. ein `<flex-item>` ohne Leerzeilen), haben keine Quellzeile und lassen sich so nicht bearbeiten. HTML-Tabellen mit `<tfoot>` oder einer Tabelle in einer Tabelle sind in der Vorschau nicht bearbeitbar.
+Grenzen: Eine Kopfzeile ohne Text ist die Form «keine Kopfzeile» und wird nicht angezeigt. Eine Tabelle im Fragetext eines Quiz hat in der Vorschau keine Quellzeile und lässt sich so nicht bearbeiten (im Quelltext bearbeiten). HTML-Tabellen mit `<tfoot>` oder einer Tabelle in einer Tabelle sind in der Vorschau nicht bearbeitbar.
 
 ---
 
