@@ -381,7 +381,7 @@ assert turtle_solution_matches(solution), "Your drawing doesn't match a five-poi
 
 ### exam mode: silent scoring
 
-Add `exam` to the editor's fence info-string and it pairs with `python-check` for **silent** scoring — the student runs their code but never sees pass/fail feedback, only that it ran. Use this for assessments; the default (no `exam`) shows feedback after every Check click and is meant for practice, not exams.
+Add `exam` to the editor's fence info-string and it pairs with `python-check` for **silent** scoring — the student runs their code but never sees pass/fail feedback, only that it ran. Use this for assignments and exams; the default (no `exam`) shows feedback after every Check click and is meant for practice, not exams.
 
 ### The scoring flow for students
 
@@ -448,7 +448,7 @@ For work that has no single correct answer to diff against — a derivation writ
 <assess points="4" ai prompt="..." />
 ```
 
-- `points="4"` — the section is graded by hand. On an assessment page the student's strokes in the section are saved as the answer when they hand in. When you grade, you see their strokes on the page, the attached image, the section's `<solution>` blocks and a score field.
+- `points="4"` — the section is graded by hand. On an assignment or exam page the student's strokes in the section are saved as the answer when they hand in. When you grade, you see their strokes on the page, the attached image, the section's `<solution>` blocks and a score field.
 - `ai` — students get a button for AI feedback: their strokes above the tag (back to the previous h1, h2 or h3) are sent to a vision model as an image, together with the markdown from the previous h1/h2 down to the tag and your `prompt`. Nothing below the tag is sent, so an example answer can go right after it.
 - `points` and `ai` together — the AI also suggests points. You see them as "AI" in the score field and can keep or override them.
 - Without `ai` there is no AI button. Students can still attach a photo (work on paper) or paste a screenshot.
@@ -479,7 +479,7 @@ Attributes:
 
 ### Reference solution
 
-Put your solution in a `<solution>` block next to the tag; the solution itself takes no `points`. The AI compares the student's work against it, and you see it next to the answer when grading. A normal `<solution>` is a box students can open (hidden for students on assessment pages), so the AI may reveal it. `<solution hidden>` is shown to no student; only the AI and you get it, and the AI won't reveal it.
+Put your solution in a `<solution>` block next to the tag; the solution itself takes no `points`. The AI compares the student's work against it, and you see it next to the answer when grading. A normal `<solution>` is a box students can open (hidden for students on assignment and exam pages), so the AI may reveal it. `<solution hidden>` is shown to no student; only the AI and you get it, and the AI won't reveal it.
 
 A drawing task: students draw on the task drawing with the pen, the AI compares their strokes with the solution drawing.
 

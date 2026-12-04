@@ -448,7 +448,7 @@ Für Arbeiten ohne eine einzige richtige Antwort zum Vergleichen — eine Herlei
 <assess points="4" ai prompt="..." />
 ```
 
-- `points="4"` — du bewertest den Abschnitt von Hand. Auf einer Assessment-Seite werden die Striche des Schülers im Abschnitt bei der Abgabe als Antwort gespeichert. Beim Bewerten siehst du seine Striche auf der Seite, das angehängte Bild, die `<solution>`-Blöcke des Abschnitts und ein Punktefeld.
+- `points="4"` — du bewertest den Abschnitt von Hand. Auf einer Auftrags- oder Prüfungsseite werden die Striche des Schülers im Abschnitt bei der Abgabe als Antwort gespeichert. Beim Bewerten siehst du seine Striche auf der Seite, das angehängte Bild, die `<solution>`-Blöcke des Abschnitts und ein Punktefeld.
 - `ai` — Schüler bekommen einen Button für KI-Feedback: Ihre Striche oberhalb des Tags (bis zur vorangehenden h1, h2 oder h3) gehen als Bild an ein Vision-Modell, zusammen mit dem Markdown von der vorangehenden h1/h2 bis zum Tag und deinem `prompt`. Nichts unterhalb des Tags wird gesendet, eine Beispielantwort kann also direkt danach stehen.
 - `points` und `ai` zusammen — die KI schlägt zusätzlich Punkte vor. Du siehst sie als «AI» im Punktefeld und kannst sie übernehmen oder überschreiben.
 - Ohne `ai` gibt es keinen KI-Button. Schüler können trotzdem ein Foto (Arbeit auf Papier) anhängen oder einen Screenshot einfügen.
@@ -479,7 +479,7 @@ Attribute:
 
 ### Musterlösung
 
-Schreibe deine Lösung in einen `<solution>`-Block neben dem Tag; die Lösung selbst bekommt keine `points`. Die KI vergleicht die Arbeit des Schülers damit, und du siehst sie beim Bewerten neben der Antwort. Eine normale `<solution>` ist eine Box, die Schüler öffnen können (auf Assessment-Seiten für Schüler versteckt), die KI darf sie also verraten. `<solution hidden>` sieht kein Schüler; nur die KI und du bekommen sie, und die KI verrät sie nicht.
+Schreibe deine Lösung in einen `<solution>`-Block neben dem Tag; die Lösung selbst bekommt keine `points`. Die KI vergleicht die Arbeit des Schülers damit, und du siehst sie beim Bewerten neben der Antwort. Eine normale `<solution>` ist eine Box, die Schüler öffnen können (auf Auftrags- und Prüfungsseiten für Schüler versteckt), die KI darf sie also verraten. `<solution hidden>` sieht kein Schüler; nur die KI und du bekommen sie, und die KI verrät sie nicht.
 
 Eine Zeichenaufgabe: Die Schüler zeichnen mit dem Stift auf die Aufgaben-Zeichnung, die KI vergleicht ihre Striche mit der Lösungs-Zeichnung.
 
