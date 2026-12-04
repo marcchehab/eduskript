@@ -120,17 +120,64 @@ Match each function to its parabola.
 
 Each `<answer match="…">` with content is one row in the left column. The right column lists every `match` value of the question in a shuffled order (the same for a student on every visit, different between students), so the order gives nothing away. Students connect each row to a target by dragging a line from the row to the target, or by tapping the row and then the target; with the keyboard: Enter on a row, arrow keys to a target, Enter. Dragging a row into empty space or clicking its × removes the line. A target may belong to several rows. An empty `<answer match="…"></answer>` only adds a distractor target. Scoring gives partial credit: `points` × correct rows / rows. After a check, every row is marked, wrong rows show the correct target, and an answer's `feedback` appears under its row.
 
+### Ordering
+
+```html
+<question id="q-order-demo" type="order" points="3">
+Put the steps of a program run in order.
+<answer>Read the input</answer>
+<answer>Compute the result</answer>
+<answer>Print the result</answer>
+<answer>Exit</answer>
+</question>
+```
+
+Renders as:
+
+<question id="q-order-demo" type="order" points="3">
+Put the steps of a program run in order.
+<answer>Read the input</answer>
+<answer>Compute the result</answer>
+<answer>Print the result</answer>
+<answer>Exit</answer>
+</question>
+
+Write one `<answer>` per item, **in the correct order**. Students get the items shuffled (the same order for a student on every visit, never already solved) and reorder them by dragging (mouse: anywhere on the item; touch: the grip on the left, so swiping over the text still scrolls the page), with the up/down arrows on each item, or with the keyboard: Space picks an item up, the arrow keys move it, Space puts it down. An untouched list is not an answer yet; Check is enabled after the first move.
+
+Scoring gives partial credit by how many items have to be moved: the items in the longest run that is already in the right relative order stay, the others have to move. Each item that has to move costs `points` / (items − 1): one misplaced item out of 4 gives 2 of 3 points, a fully reversed list 0. After a check, the items that have to move are marked red; once the question is finished the correct order is listed.
+
+### Cloze (fill in the gaps)
+
+```html
+<question id="q-cloze-demo" type="cloze" points="3" ignore-case="true">
+The capital of Switzerland is {{Bern}}, the capital of Italy is {{Rome|Roma}}.
+In Python, a function is defined with `{{def}}`.
+</question>
+```
+
+Renders as:
+
+<question id="q-cloze-demo" type="cloze" points="3" ignore-case="true">
+The capital of Switzerland is {{Bern}}, the capital of Italy is {{Rome|Roma}}.
+In Python, a function is defined with `{{def}}`.
+</question>
+
+The text of the question is the cloze text; every `{{…}}` becomes an input field. Separate accepted answers with `|`: `{{Rome|Roma}}`. Spaces at the start and end and double spaces never count. Answers are case-sensitive unless the question has `ignore-case="true"`; `ignore-whitespace="true"` ignores all spaces (`x=3` equals `x = 3`). Gaps work in normal text, lists, tables and inline code, not in ```` ``` ```` code blocks or in `$…$` math. An answer cannot contain `|`, `{` or `}`. The input width follows the longest accepted answer.
+
+Scoring gives partial credit: `points` × correct gaps / gaps. Check is enabled once every gap is filled. After a check, each gap is marked; once the question is finished, the expected answer appears next to every wrong gap.
+
 ### Question attributes
 
 | Attribute | Values | Effect |
 |-----------|--------|--------|
 | `id` | string | Unique ID per page; used to track student responses |
-| `type` | `single` / `multiple` / `text` / `number` / `range` / `match` | Question style. Default `multiple`, so set it explicitly |
+| `type` | `single` / `multiple` / `text` / `number` / `range` / `match` / `order` / `cloze` | Question style. Default `multiple`, so set it explicitly |
 | `points` | number (default 1) | Score weight |
 | `feedback` | `check` (default) / `instant` / `none` | When correctness is revealed on a non-exam page. `check`: a Check answer button, nothing shown until pressed, locks when finished. `instant`: on every change. `none`: silent, no correctness (polls). Exam pages ignore this and stay silent until the exam is returned |
 | `attempts` | number (default 1) / `unlimited` | Check mode: how many Check presses before the question locks. A wrong non-final check marks only the student's own picks; the correct answer stays hidden. A correct answer always finishes the question |
 | `showFeedback` | `true` / `false` | Legacy alias: `true` = `feedback="instant"`, `false` = `feedback="none"` |
 | `expected` | string | Auto-check target for text (attribute, or an ```` ```expected ```` block for multi-line output), number, and range questions |
+| `ignore-case` / `ignore-whitespace` | `true` | Text and cloze questions: ignore letter case / all spaces when checking |
 
 ```html
 <question id="q-def" type="single" points="2" attempts="2">
@@ -211,7 +258,7 @@ Well done.
 
 ### Editing questions in the preview
 
-In the page editor, a bar above every question shows its type, feedback mode and attempts, and which answers are correct. Change them right there: pick another type, click an answer to mark it correct (single choice moves the mark), **+ Answer** adds an option, **Add id** adds a missing id. Each change edits only the tags of that question in the markdown. Students never see the bar.
+In the page editor, a bar above every question shows its type, feedback mode and attempts, and which answers are correct. Change them right there: pick another type, click an answer to mark it correct (single choice moves the mark), **+ Answer** adds an option, **Add id** adds a missing id. Ordering questions list their items in the correct order with **+ Item**; cloze questions show the number of gaps and an **Ignore case** switch. Each change edits only the tags of that question in the markdown. Students never see the bar.
 
 ---
 

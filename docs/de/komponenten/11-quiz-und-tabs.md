@@ -120,17 +120,64 @@ Ordnen Sie jeder Funktion die passende Parabel zu.
 
 Jedes `<answer match="…">` mit Inhalt ist eine Zeile in der linken Spalte. Die rechte Spalte enthält alle `match`-Werte der Frage in gemischter Reihenfolge (für einen Schüler bei jedem Besuch gleich, zwischen Schülern verschieden) – die Reihenfolge verrät also nichts. Die Schüler verbinden jede Zeile mit einem Ziel, indem sie eine Linie von der Zeile zum Ziel ziehen oder zuerst die Zeile und dann das Ziel antippen; mit der Tastatur: Enter auf einer Zeile, Pfeiltasten zum Ziel, Enter. Eine Zeile ins Leere ziehen oder ihr × anklicken entfernt die Linie. Ein Ziel darf zu mehreren Zeilen gehören. Ein leeres `<answer match="…"></answer>` fügt nur ein Ablenkungsziel hinzu. Bewertet wird mit Teilpunkten: `points` × richtige Zeilen / Zeilen. Nach dem Prüfen ist jede Zeile markiert, bei falschen Zeilen steht das richtige Ziel, und das `feedback` einer Antwort erscheint unter ihrer Zeile.
 
+### Reihenfolge
+
+```html
+<question id="q-order-demo" type="order" points="3">
+Bringen Sie die Schritte eines Programmablaufs in die richtige Reihenfolge.
+<answer>Eingabe lesen</answer>
+<answer>Ergebnis berechnen</answer>
+<answer>Ergebnis ausgeben</answer>
+<answer>Programm beenden</answer>
+</question>
+```
+
+Wird dargestellt als:
+
+<question id="q-order-demo" type="order" points="3">
+Bringen Sie die Schritte eines Programmablaufs in die richtige Reihenfolge.
+<answer>Eingabe lesen</answer>
+<answer>Ergebnis berechnen</answer>
+<answer>Ergebnis ausgeben</answer>
+<answer>Programm beenden</answer>
+</question>
+
+Pro Element ein `<answer>`, **in der richtigen Reihenfolge**. Die Schüler erhalten die Elemente gemischt (für einen Schüler bei jedem Besuch gleich, nie schon gelöst) und ordnen sie durch Ziehen (Maus: irgendwo auf dem Element; Touch: am Griff links, damit Wischen über den Text weiterhin die Seite scrollt), mit den Pfeilen auf jedem Element oder mit der Tastatur: Leertaste nimmt ein Element auf, Pfeiltasten verschieben es, Leertaste legt es ab. Eine unberührte Liste ist noch keine Antwort; **Check answer** ist nach der ersten Verschiebung aktiv.
+
+Bewertet wird mit Teilpunkten danach, wie viele Elemente verschoben werden müssen: Die Elemente der längsten Folge, die schon in der richtigen Reihenfolge steht, bleiben, die anderen müssen verschoben werden. Jedes zu verschiebende Element kostet `points` / (Elemente − 1): ein falsch platziertes Element von 4 gibt 2 von 3 Punkten, eine ganz umgekehrte Liste 0. Nach dem Prüfen sind die zu verschiebenden Elemente rot markiert; ist die Frage abgeschlossen, erscheint die richtige Reihenfolge.
+
+### Lückentext
+
+```html
+<question id="q-cloze-demo" type="cloze" points="3" ignore-case="true">
+Die Hauptstadt der Schweiz ist {{Bern}}, die Hauptstadt Italiens ist {{Rom|Roma}}.
+In Python wird eine Funktion mit `{{def}}` definiert.
+</question>
+```
+
+Wird dargestellt als:
+
+<question id="q-cloze-demo" type="cloze" points="3" ignore-case="true">
+Die Hauptstadt der Schweiz ist {{Bern}}, die Hauptstadt Italiens ist {{Rom|Roma}}.
+In Python wird eine Funktion mit `{{def}}` definiert.
+</question>
+
+Der Text der Frage ist der Lückentext; jedes `{{…}}` wird zu einem Eingabefeld. Mehrere richtige Antworten trennt `|`: `{{Rom|Roma}}`. Leerzeichen am Anfang und Ende und doppelte Leerzeichen zählen nie. Gross- und Kleinschreibung zählt, ausser die Frage hat `ignore-case="true"`; `ignore-whitespace="true"` ignoriert alle Leerzeichen (`x=3` gleich `x = 3`). Lücken funktionieren in normalem Text, Listen, Tabellen und Inline-Code, nicht in ```` ``` ````-Codeblöcken und nicht in `$…$`-Formeln. Eine Antwort darf kein `|`, `{` oder `}` enthalten. Die Breite des Feldes richtet sich nach der längsten Antwort.
+
+Bewertet wird mit Teilpunkten: `points` × richtige Lücken / Lücken. **Check answer** ist aktiv, sobald jede Lücke ausgefüllt ist. Nach dem Prüfen ist jede Lücke markiert; ist die Frage abgeschlossen, steht neben jeder falschen Lücke die erwartete Antwort.
+
 ### Question-Attribute
 
 | Attribut | Werte | Wirkung |
 |-----------|--------|--------|
 | `id` | String | Eindeutige ID pro Seite; dient zur Zuordnung der Schülerantworten |
-| `type` | `single` / `multiple` / `text` / `number` / `range` / `match` | Fragestil. Standard `multiple`, also explizit setzen |
+| `type` | `single` / `multiple` / `text` / `number` / `range` / `match` / `order` / `cloze` | Fragestil. Standard `multiple`, also explizit setzen |
 | `points` | Zahl (Standard 1) | Punktegewicht |
 | `feedback` | `check` (Standard) / `instant` / `none` | Wann die Richtigkeit auf einer Nicht-Prüfungsseite angezeigt wird. `check`: ein **Check answer**-Button, nichts wird angezeigt, bis er gedrückt wird, sperrt nach Abschluss. `instant`: bei jeder Änderung. `none`: still, keine Richtigkeit (Umfragen). Prüfungsseiten ignorieren das und bleiben still, bis die Prüfung zurückgegeben wird |
 | `attempts` | Zahl (Standard 1) / `unlimited` | Check-Modus: wie viele Check-Klicks, bis die Frage sperrt. Ein falscher, nicht letzter Check markiert nur die eigene Auswahl des Schülers; die richtige Antwort bleibt verborgen. Eine richtige Antwort schliesst die Frage immer ab |
 | `showFeedback` | `true` / `false` | Veralteter Alias: `true` = `feedback="instant"`, `false` = `feedback="none"` |
 | `expected` | String | Ziel der automatischen Prüfung für Text- (Attribut, oder ```` ```expected ````-Block bei mehrzeiliger Ausgabe), Zahlen- und Bereichsfragen |
+| `ignore-case` / `ignore-whitespace` | `true` | Text- und Lückentextfragen: Gross-/Kleinschreibung bzw. alle Leerzeichen beim Prüfen ignorieren |
 
 ```html
 <question id="q-def" type="single" points="2" attempts="2">
@@ -211,7 +258,7 @@ Gut gemacht.
 
 ### Fragen in der Vorschau bearbeiten
 
-Im Seiteneditor zeigt eine Leiste über jeder Frage den Fragetyp, den Feedback-Modus, die Versuche und welche Antworten richtig sind. Alles lässt sich dort direkt ändern: anderen Typ wählen, eine Antwort anklicken, um sie als richtig zu markieren (bei Single-Choice wandert die Markierung), **+ Answer** fügt eine Option hinzu, **Add id** ergänzt eine fehlende id. Jede Änderung bearbeitet nur die Tags dieser Frage im Markdown. Schüler sehen die Leiste nie.
+Im Seiteneditor zeigt eine Leiste über jeder Frage den Fragetyp, den Feedback-Modus, die Versuche und welche Antworten richtig sind. Alles lässt sich dort direkt ändern: anderen Typ wählen, eine Antwort anklicken, um sie als richtig zu markieren (bei Single-Choice wandert die Markierung), **+ Answer** fügt eine Option hinzu, **Add id** ergänzt eine fehlende id. Reihenfolge-Fragen listen ihre Elemente in der richtigen Reihenfolge mit **+ Item**; Lückentexte zeigen die Anzahl Lücken und einen Schalter **Ignore case**. Jede Änderung bearbeitet nur die Tags dieser Frage im Markdown. Schüler sehen die Leiste nie.
 
 ---
 

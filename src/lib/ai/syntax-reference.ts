@@ -861,7 +861,7 @@ What is 2 + 2?
 
 **question attributes:**
 - \`id="unique-id"\` — Always set it. Without an id, all such questions on a page share one stored answer, and exam grading does not list them. Ids must not change once students have answered
-- \`type="multiple"\` — Multiple choice / checkboxes (the default if \`type\` is omitted; \`multi\` is accepted as an alias). **Always set \`type\` explicitly** — omitting it silently gives checkboxes, not a single-select radio group. Other types: \`single\` (radio, one answer), \`text\` (free-text answer), \`number\` (slider), \`range\` (two-handle slider), \`match\` (matching / Zuordnen, see below)
+- \`type="multiple"\` — Multiple choice / checkboxes (the default if \`type\` is omitted; \`multi\` is accepted as an alias). **Always set \`type\` explicitly** — omitting it silently gives checkboxes, not a single-select radio group. Other types: \`single\` (radio, one answer), \`text\` (free-text answer), \`number\` (slider), \`range\` (two-handle slider), \`match\` (matching / Zuordnen), \`order\` (ordering / Reihenfolge), \`cloze\` (fill in the gaps / Lückentext), see below
 - \`feedback="check|instant|none"\` — when correctness is revealed on a NON-exam page. \`check\` (default): a **Check answer** button; nothing is revealed until pressed, and the question locks once it is correct or the attempts are used up. \`instant\`: right/wrong shown on every change (sliders with feedback bands, if dragging is the point). \`none\`: silent, no correctness at all (polls, exit tickets — the teacher still sees the class tally). **Exam pages ignore this attribute**: answers autosave silently, are handed in with the stage/exam, and feedback appears on the returned exam. Teachers always see correctness when grading.
 - \`attempts="3"\` or \`attempts="unlimited"\` — check mode only, default 1. After a wrong check with attempts left, only the student's own picks are marked (the correct answer stays hidden), and they may change the answer and check again. A correct answer always finishes the question.
 - \`showFeedback="true"\` — legacy alias for \`feedback="instant"\` (\`"false"\` = \`feedback="none"\`). Prefer \`feedback\`.
@@ -901,6 +901,25 @@ Ordnen Sie jeder Funktion die passende Parabel zu.
 <answer match="Parabel 2">$f(x)=x^2-5$</answer>
 <answer match="Parabel 3" feedback="Nach oben verschoben: $+3$.">$f(x)=x^2+3$</answer>
 <answer match="Parabel 4"></answer>
+</question>
+\`\`\`
+
+**Ordering questions** (\`type="order"\`, "Reihenfolge") — one \`<answer>\` per item, written **in the correct order**. Students get the items shuffled (stable per student, never already solved) and reorder them by dragging, the up/down arrows or the keyboard. An untouched list is not an answer (Check is enabled after the first move). Score: partial credit by the items that have to be moved — the longest run already in correct relative order stays; each other item costs \`points\` / (items − 1) (one misplaced item of 4 → 2 of 3 points, fully reversed → 0). After a check the items that have to move are marked; the finished question lists the correct order. \`correct\`/\`match\` are not used.
+
+\`\`\`markdown
+<question id="ablauf" type="order" points="3">
+Bringen Sie die Schritte in die richtige Reihenfolge.
+<answer>Eingabe lesen</answer>
+<answer>Ergebnis berechnen</answer>
+<answer>Ergebnis ausgeben</answer>
+</question>
+\`\`\`
+
+**Cloze questions** (\`type="cloze"\`, "Lückentext") — the question text is the cloze text; every \`{{answer}}\` becomes an input field, \`|\` separates accepted alternatives: \`{{Rom|Roma}}\`. No \`<answer>\` tags. Trimmed, double spaces collapsed; case-sensitive unless \`ignore-case="true"\`; \`ignore-whitespace="true"\` ignores all spaces. Gaps work in text, lists, tables and inline code, NOT in fenced code blocks or \`$…$\` math; an answer cannot contain \`|\`, \`{\` or \`}\`. Score: \`points\` × correct gaps / gaps. Check is enabled once every gap is filled; the finished question shows the expected answer next to wrong gaps.
+
+\`\`\`markdown
+<question id="hauptstaedte" type="cloze" points="2" ignore-case="true">
+Die Hauptstadt der Schweiz ist {{Bern}}, die Hauptstadt Italiens ist {{Rom|Roma}}.
 </question>
 \`\`\`
 
@@ -1078,6 +1097,8 @@ export function getCondensedSyntaxReference(): string {
   - Put the question text inside the tag before the answers; it renders as the card heading. Markdown and \`$math$\` work in the prompt, in the answers and in \`feedback="…"\`.
   - Sliders auto-grade when given a target: \`<question type="number" expected="-1" tolerance="0.15">\` (or \`type="range" expected="-1..1"\`), with \`<answer from="0.7" feedback="…">\` bands from best to worst.
   - Matching ("Zuordnen"): \`<question type="match" points="3">\` with one \`<answer match="Target">row content</answer>\` per row; an empty \`<answer match="X"></answer>\` adds a distractor target. Students connect rows (left) to shuffled targets (right) with lines; points × correct rows / rows.
+  - Ordering ("Reihenfolge"): \`<question type="order" points="3">\` with one \`<answer>\` per item IN THE CORRECT ORDER; students get them shuffled and sort them. Partial credit: each item that has to be moved costs points / (items − 1).
+  - Cloze ("Lückentext"): \`<question type="cloze" points="2">\` whose text contains gaps \`{{answer}}\` / \`{{answer|alternative}}\` (no \`<answer>\` tags; not inside fenced code or \`$…$\`). Case-sensitive unless \`ignore-case="true"\`. points × correct gaps / gaps.
   - Always set \`id\`. Without it, all such questions on a page share one stored answer, and exam grading does not list them
   - Use \`correct="true"\` to mark the correct answer (bare \`correct\` means the same); choice questions only, the other types use \`expected\`
   - If you see \`<Option>\` or \`<quiz-option>\`, convert to \`<answer>\`
