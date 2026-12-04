@@ -3,9 +3,10 @@
 import { mathText } from '@/components/markdown/math-html'
 import { useState, useEffect, useRef, useId, ReactNode, ReactElement, Children, isValidElement } from 'react'
 import { useSyncedUserData } from '@/lib/userdata'
+import { useOptionalSyncStatus } from '@/lib/userdata/provider'
 import type { QuizData } from '@/lib/userdata/types'
 import { cn } from '@/lib/utils'
-import { Check, X } from 'lucide-react'
+import { Check, X, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTeacherClass } from '@/contexts/teacher-class-context'
 import { QuizProgressBar } from './quiz-progress-bar'
@@ -596,6 +597,20 @@ function QuestionInner({
   const mountedRef = useRef(false)
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  // "Saving…" indicator. `saveState` covers the debounce window and the local
+  // IndexedDB write; 'queued' then waits for the sync engine to drain. The
+  // engine status is global, so a queued save shows "Saving…" until *all*
+  // pending items are pushed (not just this question's) — slightly
+  // pessimistic, never claims "Saved" too early. Offline: stays queued and
+  // shows "Saved on this device" instead of spinning forever.
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'queued'>('idle')
+  const syncStatus = useOptionalSyncStatus()
+  const syncBusy = !!syncStatus && (syncStatus.pending > 0 || syncStatus.syncing)
+  const online = syncStatus?.online ?? true
+  useEffect(() => {
+    if (saveState === 'queued' && !syncBusy && online) setSaveState('idle')
+  }, [saveState, syncBusy, online])
+
   const commitAutosave = () => {
     // Match: removing the last connection must persist too, or the old
     // connections come back on reload. Saved as an unsubmitted empty answer.
@@ -603,10 +618,17 @@ function QuestionInner({
     if (reviewMode || locked || (isEmptyAnswer && !clearedMatch)) return
     const data = buildQuizData(!clearedMatch)
     const sig = JSON.stringify(data)
-    if (sig === lastSavedSigRef.current) return
+    if (sig === lastSavedSigRef.current) {
+      setSaveState(prev => (prev === 'saving' ? 'idle' : prev))
+      return
+    }
     lastSavedSigRef.current = sig
     if (!isSubmitted && !clearedMatch) setIsSubmitted(true)
-    void updateData(data, { immediate: true })
+    setSaveState('saving')
+    updateData(data, { immediate: true }).then(
+      () => setSaveState('queued'),
+      () => setSaveState('idle'),
+    )
     // Snapshot text answers (exam pages only) so the teacher gets an answer
     // history. Deduped by the signature check above. Survey passes no callback.
     if (type === 'text' && isExamPage) onAutosaveCheckpoint?.(data)
@@ -623,6 +645,7 @@ function QuestionInner({
       return
     }
     const delay = type === 'text' ? AUTOSAVE_TEXT_MS : AUTOSAVE_DISCRETE_MS
+    if (isSubmitted && !reviewMode && !stageLocked) setSaveState('saving')
     const t = setTimeout(commitAutosave, delay)
     autosaveTimerRef.current = t
     return () => clearTimeout(t)
@@ -1281,9 +1304,23 @@ function QuestionInner({
           affordance there), and until the first non-empty answer. */}
       {isSubmitted && !checkMode && !reviewMode && !stageLocked && !surveyMode && (
         <div className={cn('flex items-center justify-end pt-2', printInvisible)}>
-          <div className="text-sm text-muted-foreground flex items-center gap-1.5">
-            <Check className="w-4 h-4 text-green-500" />
-            <span>Saved</span>
+          <div className="text-sm text-muted-foreground flex items-center gap-1.5" aria-live="polite">
+            {saveState === 'saving' || (saveState === 'queued' && online) ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Saving…</span>
+              </>
+            ) : saveState === 'queued' ? (
+              <>
+                <Check className="w-4 h-4 text-amber-500" />
+                <span>Saved on this device</span>
+              </>
+            ) : (
+              <>
+                <Check className="w-4 h-4 text-green-500" />
+                <span>Saved</span>
+              </>
+            )}
           </div>
         </div>
       )}

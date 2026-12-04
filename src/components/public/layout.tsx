@@ -97,6 +97,9 @@ interface PublicSiteLayoutProps {
   routePrefix?: string // Server-side route prefix (e.g., '/org/eduskript/c' for org content, '/{pageSlug}' for teacher pages). Used to build navigation URLs; the proxy-stripped portion is removed at click time so the link matches the browser-visible path.
   homeUrl?: string // Explicit home/logo target. Defaults to routePrefix. Required when routePrefix is a content prefix that isn't itself a valid route (e.g. '/org/{slug}/c' — pass homeUrl='/org/{slug}' to point at the org root instead).
   hideSidebar?: boolean // Hide sidebar entirely (e.g., exam pages)
+  /** Rendered first in the top-right floating page controls (e.g. the
+   *  "Hand in" button on non-SEB assessment pages). */
+  pageControlsStart?: React.ReactNode
 }
 
 // Hosts where the proxy rewrites `/foo` → `/org/${PRIMARY_ORG}/foo` by default.
@@ -152,7 +155,8 @@ export function PublicSiteLayout({
   pageId: pageIdProp,
   routePrefix,
   homeUrl,
-  hideSidebar: hideSidebarProp
+  hideSidebar: hideSidebarProp,
+  pageControlsStart,
 }: PublicSiteLayoutProps) {
   const router = useRouter()
 
@@ -501,6 +505,7 @@ export function PublicSiteLayout({
       {/* Top-right page controls, on every screen size (the sidebar has no copy).
           Hidden in the print preview, whose bar has the controls that matter there. */}
       <div className="floating-page-controls print-hide print:hidden fixed top-8 right-4 z-50 flex items-center gap-2">
+        {pageControlsStart}
         <AdminToolbox pageId={pageId} />
         <FontSizeControls />
         <ReflowToggle />

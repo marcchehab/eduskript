@@ -357,17 +357,6 @@ export default async function ExamPage({ params, searchParams }: PageProps) {
         siteId={siteId}
         pageLanguage={teacher.pageLanguage}
       />
-      {isExamTaker && (
-        <div className="mt-10 flex flex-col items-center gap-2 border-t border-border pt-6">
-          <HandInButton
-            pageId={page.id}
-            studentId={studentId}
-            skriptId={skript.id}
-            publicKeyJwk={backupKey?.publicKeyJwk}
-            keyId={backupKey?.keyId}
-          />
-        </div>
-      )}
       {isTeacherAuthor && <StudentNavigator pageId={page.id} />}
     </>
   )
@@ -386,6 +375,17 @@ export default async function ExamPage({ params, searchParams }: PageProps) {
       // the author (same as normal pages). On normal routes the layout derives
       // pageId from siteStructure; the /exam route passes it explicitly.
       pageId={page.id}
+      // Non-SEB assessments (assignments) have no ExamHeader bar: Hand in sits
+      // in the floating page controls, top right, visible at any scroll.
+      pageControlsStart={isExamTaker ? (
+        <HandInButton
+          pageId={page.id}
+          studentId={studentId}
+          skriptId={skript.id}
+          publicKeyJwk={backupKey?.publicKeyJwk}
+          keyId={backupKey?.keyId}
+        />
+      ) : undefined}
     >
       <ExamPageContextProvider>
       {isExamStudent ? (

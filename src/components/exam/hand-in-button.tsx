@@ -238,7 +238,6 @@ export function HandInButton({
     <>
       <div className="flex items-center gap-2">
         <Button
-          variant="destructive"
           size="sm"
           className="gap-2"
           disabled={isSubmitting}
