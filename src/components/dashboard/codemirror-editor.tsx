@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { QuestSpotlight } from '@/components/onboarding/quest-spotlight'
 import { AlertDialogModal } from '@/components/ui/alert-dialog-modal'
 import { useAlertDialog } from '@/hooks/use-alert-dialog'
-import { Eye, EyeOff, Pencil, Code, Bold, Italic, Strikethrough, Heading, MessageSquare, Heading1, Heading2, Heading3, List, ListOrdered, Link, Palette, Highlighter, Circle, Wand2, ChevronDown, FilePen, Minus, Plus, CircleHelp, TextQuote, Puzzle, Sigma, AlignLeft, AlignCenter, AlignRight, Compass, SeparatorHorizontal, ChartSpline, Table, Image as ImageIcon, Film, FileText, Columns2, Columns3, MoveHorizontal, Pin, AppWindow, Atom, FlaskConical, Terminal, Sparkles, MousePointerClick, ClipboardCheck, Music, Megaphone, Orbit, Trophy, ScissorsLineDashed, CheckCircle2 } from 'lucide-react'
+import { Eye, EyeOff, Pencil, Code, Bold, Italic, Strikethrough, Heading, MessageSquare, Heading1, Heading2, Heading3, List, ListOrdered, Link, Palette, Highlighter, Circle, Wand2, ChevronDown, FilePen, Minus, Plus, CircleHelp, TextQuote, Puzzle, Sigma, AlignLeft, AlignCenter, AlignRight, Compass, SeparatorHorizontal, ChartSpline, Table, Image as ImageIcon, Film, FileText, Columns2, Columns3, MoveHorizontal, Pin, AppWindow, Atom, FlaskConical, Terminal, Sparkles, MousePointerClick, ClipboardCheck, Music, Megaphone, Orbit, Trophy, ScissorsLineDashed, CheckCircle2, Ban } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,6 +38,9 @@ import type { ViewUpdate } from '@codemirror/view'
 import type { Compartment, Extension } from '@codemirror/state'
 import { toggleInline, toggleStrikethrough, insertLink as insertLinkEdit, type FormatEdit } from './markdown-format-commands'
 import type { VideoInfo } from '@/lib/skript-files'
+import { TEXT_COLOR_SWATCHES } from '@/lib/color-palette'
+import { applyTextColor } from '@/lib/text-color-source'
+import { EditorSelectionToolbar } from './selection-format-toolbar'
 import { classifyPaste, type PasteMenuOption } from '@/lib/paste-rules'
 import { planBlockInsert } from '@/lib/block-insert'
 import { buildFileEmbed } from '@/lib/file-refs'
@@ -106,18 +109,6 @@ function nextExcalidrawName(fileList: Array<{ name: string }> | undefined): stri
 // Ribbon dropdown/gallery data. Color cssVars match the rendered classes
 // (globals.css); callout vars follow the type→color grouping there (e.g.
 // tip shares --callout-important, exercise shares --callout-summary).
-const TEXT_COLOR_NAMES = [
-  { name: 'red', label: 'Red', cssVar: '--es-color-red' },
-  { name: 'orange', label: 'Orange', cssVar: '--es-color-orange' },
-  { name: 'lightgreen', label: 'Light green', cssVar: '--es-color-lightgreen' },
-  { name: 'green', label: 'Green', cssVar: '--es-color-green' },
-  { name: 'cyan', label: 'Cyan', cssVar: '--es-color-cyan' },
-  { name: 'lightblue', label: 'Light blue', cssVar: '--es-color-lightblue' },
-  { name: 'blue', label: 'Blue', cssVar: '--es-color-blue' },
-  { name: 'violet', label: 'Violet', cssVar: '--es-color-violet' },
-  { name: 'purple', label: 'Purple', cssVar: '--es-color-purple' },
-]
-
 const HIGHLIGHT_NAMES = [
   { name: 'yellow', label: 'Yellow', cssVar: '--es-bg-yellow' },
   { name: 'green', label: 'Green', cssVar: '--es-bg-green' },
@@ -1274,6 +1265,10 @@ const CodeMirrorEditor = function CodeMirrorEditor({
     if (target.closest('button, input, textarea, a, [role="button"], .code-editor, [data-interactive]')) {
       return
     }
+    // A drag that selected text (for the selection format toolbar) is not a
+    // jump: focusing the editor would drop the preview selection.
+    const sel = window.getSelection()
+    if (sel && !sel.isCollapsed && e.currentTarget.contains(sel.anchorNode)) return
 
     // Find the nearest element with source line data
     const elementWithLine = target.closest('[data-source-line-start]') as HTMLElement | null
@@ -1615,6 +1610,7 @@ const CodeMirrorEditor = function CodeMirrorEditor({
     view.focus()
   }
 
+  const getEditorView = useCallback(() => editorViewRef.current, [])
   const insertBold = () => applyFormat((d, f, t) => toggleInline(d, f, t, 'strong'))
   const insertItalic = () => applyFormat((d, f, t) => toggleInline(d, f, t, 'emphasis'))
   const insertInlineCode = () => applyFormat((d, f, t) => toggleInline(d, f, t, 'inlineCode'))
@@ -1916,10 +1912,21 @@ const CodeMirrorEditor = function CodeMirrorEditor({
   // up theme-aware CSS vars from globals.css). The "Custom color…" picker
   // falls back to the *-ByHex helpers (inline style — escape hatch for
   // colors outside the palette; not theme-aware by design).
-  const insertTextColorByName = (name: string) => {
+  // Palette colors (and "No color", name null) go through
+  // lib/text-color-source.ts: recoloring replaces instead of nesting, formulas
+  // get \textcolor. Where it refuses (selection across blocks, inside a raw
+  // HTML block) the ribbon keeps its old plain wrap.
+  const insertTextColorByName = (name: string | null) => {
     if (!editorViewRef.current || useSimpleEditor) return
     const view = editorViewRef.current
     const { from, to } = view.state.selection.main
+    const edit = applyTextColor(view.state.doc.toString(), from, to, name)
+    if (edit) {
+      view.dispatch({ ...edit, userEvent: 'input' })
+      view.focus()
+      return
+    }
+    if (!name) return
     const text = view.state.doc.sliceString(from, to)
     const styled = `<span class="es-color-${name}">${text}</span>`
     view.dispatch({
@@ -2067,11 +2074,14 @@ const CodeMirrorEditor = function CodeMirrorEditor({
                             would otherwise count as "interaction outside" for the freshly
                             opened picker, which then closes itself immediately. */}
                         <DropdownMenuContent align="start" onCloseAutoFocus={(e) => e.preventDefault()}>
-                          {TEXT_COLOR_NAMES.map(({ name, label, cssVar }) => (
+                          {TEXT_COLOR_SWATCHES.map(({ name, label, cssVar }) => (
                             <DropdownMenuItem key={name} onClick={() => insertTextColorByName(name)}>
                               <span className="w-4 h-4 rounded-full mr-2" style={{ backgroundColor: `var(${cssVar})` }} /> {label}
                             </DropdownMenuItem>
                           ))}
+                          <DropdownMenuItem onClick={() => insertTextColorByName(null)}>
+                            <Ban className="w-4 h-4 mr-2 text-muted-foreground" /> No color
+                          </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem onSelect={() => setTimeout(() => setShowTextColorPicker(true), 0)}>
                             Custom color...
@@ -2448,6 +2458,13 @@ const CodeMirrorEditor = function CodeMirrorEditor({
             />
           ) : (
             <div ref={editorRef} className="h-full" />
+          )}
+          {!useSimpleEditor && (
+            <EditorSelectionToolbar
+              container={editorRef}
+              getView={getEditorView}
+              run={(a) => (a.kind === 'color' ? insertTextColorByName(a.color) : a.kind === 'bold' ? insertBold() : insertItalic())}
+            />
           )}
 
           {/* Editor-only display size — doesn't affect page content, so it

@@ -15,6 +15,7 @@ import {
 } from '@/lib/table-source'
 import { InsertRowAbove, InsertRowBelow, InsertColumnLeft, InsertColumnRight } from './table-icons'
 import type { SourceRewrite } from './question-gizmo'
+import { TextareaSelectionToolbar } from '@/components/dashboard/selection-format-toolbar'
 
 /** Source position of a cell: row in the model, index within the row's cells. */
 interface Pos { row: number; index: number }
@@ -110,6 +111,7 @@ function CellTextarea({ api, pos }: { api: CellApi; pos: Pos }) {
     el.style.height = `${el.scrollHeight}px`
   }, [api.draft])
   return (
+    <>
     <textarea
       ref={ref}
       value={api.draft}
@@ -124,6 +126,9 @@ function CellTextarea({ api, pos }: { api: CellApi; pos: Pos }) {
       onBlur={(e) => api.onBlur(e, pos)}
       className="block w-0 min-w-full [text-align:inherit] resize-none overflow-hidden border-0 bg-transparent p-0 font-mono text-[0.9em] leading-snug text-foreground outline-none"
     />
+    {/* Bold/italic/text color for the selected cell text; edits the draft. */}
+    <TextareaSelectionToolbar textarea={ref} value={api.draft} onChange={api.setDraft} />
+    </>
   )
 }
 

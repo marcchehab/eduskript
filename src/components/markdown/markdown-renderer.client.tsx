@@ -19,6 +19,7 @@ import { replaceOutsideFences } from '@/lib/markdown-fences'
 import { getAiFeedbackSolution, setAiFeedbackSolution, insertHiddenSolution } from '@/lib/ai-feedback-solution-source'
 import { linkedSolutions } from '@/lib/ai/feedback-context'
 import { rewriteYoutubeStartTime, rewriteYoutubeLayout } from '@/lib/youtube-rewrite'
+import { PreviewSelectionToolbar } from '@/components/dashboard/selection-format-toolbar'
 
 interface MarkdownRendererProps {
   content: string
@@ -225,6 +226,8 @@ function MarkdownRendererInner({ content, fileList, videoList, pageId, skriptId,
   const stableGetSource = useCallback(() => contentRef.current, [])
 
   const isEditable = Boolean(onContentChange)
+  // Selection format toolbar (editor only): root of the rendered page.
+  const previewRootRef = useRef<HTMLDivElement>(null)
 
   // Memoize the components map — only recreated when files or pageId change.
   // Callbacks are stable (empty deps) so they don't bust the memo.
@@ -418,9 +421,12 @@ function MarkdownRendererInner({ content, fileList, videoList, pageId, skriptId,
 
   return (
     <EagerImageLoader>
-      <div className="markdown-content prose dark:prose-invert max-w-none">
+      <div ref={previewRootRef} className="markdown-content prose dark:prose-invert max-w-none">
         {wrapped}
       </div>
+      {isEditable && (
+        <PreviewSelectionToolbar root={previewRootRef} getSource={stableGetSource} rewrite={stableOnSourceRewrite} />
+      )}
       {deferredContent.includes('[^') && <FootnotePreview />}
     </EagerImageLoader>
   )
