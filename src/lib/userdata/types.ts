@@ -127,6 +127,17 @@ export interface QuizData {
   matchAnswer?: Record<string, string>
   matchRatio?: number
   matchScore?: number
+  // Ordering question (type="order"): item indices (authored order 0..N-1) in
+  // the student's order; absent until the student moved something. See
+  // lib/order-question.ts. Ratio/score: client-computed, like match.
+  orderAnswer?: number[]
+  orderRatio?: number
+  orderScore?: number
+  // Cloze question (type="cloze"): gap index (as string) → typed text. See
+  // lib/cloze-question.ts. Ratio/score: client-computed, like match.
+  clozeAnswer?: Record<string, string>
+  clozeRatio?: number
+  clozeScore?: number
   // Check mode (feedback="check", the non-exam default): how many times the
   // student pressed Check, and whether the question is finished — correct, or
   // attempts exhausted — which reveals the answer key and locks the inputs.

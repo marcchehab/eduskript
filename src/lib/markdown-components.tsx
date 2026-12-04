@@ -69,6 +69,7 @@ import { OnlyFor } from '@/components/markdown/only-for'
 import { AIFeedback } from '@/components/markdown/ai-feedback'
 import { AiFeedbackSolutionGizmo, type AiFeedbackSolutionApi } from '@/components/markdown/ai-feedback-solution-gizmo'
 import { QuestionGizmo, type SourceRewrite } from '@/components/markdown/question-gizmo'
+import { ClozeGap } from '@/components/markdown/cloze-gap'
 import { TableGizmo, EditableCell } from '@/components/markdown/table-gizmo'
 import { QuestionSteps } from '@/components/markdown/question-steps'
 import { parseKaraLevel, karaAssetNames, karaSpeakers } from '@/lib/kara/world'
@@ -920,6 +921,17 @@ export function createMarkdownComponents(
     const points = props['points'] !== undefined ? Number(props['points']) : undefined
     const ignoreCase = props['ignore-case'] === 'true' || props['ignorecase'] === 'true'
     const ignoreWhitespace = props['ignore-whitespace'] === 'true' || props['ignorewhitespace'] === 'true'
+    // type="cloze": accepted answers per gap (rehypeClozeGaps, lib/cloze-question.ts).
+    const clozeRaw = (props['data-cloze'] ?? props['dataCloze']) as string | undefined
+    let clozeKey: string[][] | undefined
+    if (type === 'cloze' && clozeRaw) {
+      try {
+        const parsed = JSON.parse(decodeURIComponent(clozeRaw))
+        if (Array.isArray(parsed)) clozeKey = parsed.map((g) => (Array.isArray(g) ? g.map(String) : []))
+      } catch {
+        clozeKey = undefined
+      }
+    }
 
     // No page to store answers against (AI Edit change preview, dashboard
     // previews without context): render the question statically.
@@ -930,6 +942,7 @@ export function createMarkdownComponents(
           minValue={minValue}
           maxValue={maxValue}
           expected={expected ?? plainExpected}
+          clozeKey={clozeKey}
         >
           {children}
         </StaticQuestion>
@@ -950,6 +963,8 @@ export function createMarkdownComponents(
           feedback={feedbackRaw}
           attempts={attemptsRaw}
           hasId={id !== ''}
+          clozeGapCount={clozeKey?.length}
+          ignoreCase={ignoreCase}
           rewrite={onSourceRewrite}
         >
           {children}
@@ -975,6 +990,7 @@ export function createMarkdownComponents(
           points={points}
           ignoreCase={ignoreCase}
           ignoreWhitespace={ignoreWhitespace}
+          clozeKey={clozeKey}
           sourceLineStart={(props['data-source-line-start'] ?? props['dataSourceLineStart']) as string | undefined}
           sourceLineEnd={(props['data-source-line-end'] ?? props['dataSourceLineEnd']) as string | undefined}
         >
@@ -1134,6 +1150,7 @@ export function createMarkdownComponents(
     } : {}),
     'quiz-option': QuizOptionComponent,
     'answer': QuizOptionComponent,
+    'cloze-gap': ClozeGap,
     'survey': Survey,
     // <question-steps completed="keep|hide">: one question at a time. Editor flag:
     // onSourceRewrite is only passed by an editable preview.

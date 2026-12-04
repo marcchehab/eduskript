@@ -38,6 +38,8 @@ import { rehypeHeadingSectionIds } from './rehype-plugins/heading-section-ids'
 import { rehypeMarkdownChildren, rehypeCaptureRawRanges, rehypeMarkRawText } from './rehype-plugins/markdown-children'
 import { rehypeQuizFeedback } from './rehype-plugins/quiz-feedback'
 import { rehypeQuestionSteps } from './rehype-plugins/question-steps'
+import { rehypeClozeGaps } from './rehype-plugins/cloze-gaps'
+import { expandClozeGaps } from './cloze-question'
 import { rehypeAllowPluginAttrs } from './rehype-plugins/plugin-attrs'
 import { rehypeColorClasses } from './rehype-plugins/color-classes'
 import { rehypeMathHtml } from './rehype-plugins/math-html'
@@ -105,6 +107,7 @@ export const sanitizeSchema = {
     'quiz-option',
     'answer',
     'answer-feedback', // Parsed feedback="…" markdown, inserted by rehypeQuizFeedback
+    'cloze-gap', // Gap of a type="cloze" question, inserted by rehypeClozeGaps
     'survey', // <Survey> region marker — wraps <Question>s for anonymous-submission flow
     'question-steps', // <question-steps completed="keep|hide">: one question at a time (question-steps.tsx)
     'question-step', // One step of a <question-steps>, inserted by rehypeQuestionSteps
@@ -237,7 +240,8 @@ export const sanitizeSchema = {
     'login-codes': ['hook', 'interval'],
     // class="3a" arrives as className (allowed on *); these are the rest.
     'onlyfor': ['auth', 'anon', 'students', 'prompt', 'class', 'print', 'screen'],
-    'question': ['id', 'type', 'showfeedback', 'feedback', 'attempts', 'expected', 'tolerance', 'window', 'minvalue', 'maxvalue', 'step', 'minlabel', 'maxlabel', 'gateat', 'gate-at', 'dataGateAt', 'data-gate-at', 'points', 'data-expected', 'dataExpected', 'ignore-case', 'ignorecase', 'ignore-whitespace', 'ignorewhitespace'],
+    'question': ['id', 'type', 'showfeedback', 'feedback', 'attempts', 'expected', 'tolerance', 'window', 'minvalue', 'maxvalue', 'step', 'minlabel', 'maxlabel', 'gateat', 'gate-at', 'dataGateAt', 'data-gate-at', 'points', 'data-expected', 'dataExpected', 'ignore-case', 'ignorecase', 'ignore-whitespace', 'ignorewhitespace', 'data-cloze', 'dataCloze'],
+    'cloze-gap': ['data-gap', 'dataGap'],
     'quiz-option': ['correct', 'is', 'feedback'],
     'question-steps': ['completed', 'dataMissingIds', 'data-missing-ids'],
     'question-step': ['dataTrailing', 'data-trailing'],
@@ -511,7 +515,8 @@ function preprocessMarkdown(content: string, fileNames?: string[]): { text: stri
   // Blank the slide directive markers (`---/`, `---x`) first. Line-count-
   // preserving, so the lineMap alignment below is unaffected.
   // repairFileRefs is line-count-preserving too.
-  const base = repairFileRefs(expandSelfClosingTags(stripSlideDirectives(content)), fileNames)
+  // expandClozeGaps (cloze `{{…}}` → inert tokens) is line-count preserving too.
+  const base = expandClozeGaps(repairFileRefs(expandSelfClosingTags(stripSlideDirectives(content)), fileNames))
   const text = delimitContainerTags(normalizeQuestionSpacing(base))
 
   const baseLines = base.split('\n')
@@ -619,6 +624,8 @@ export async function compileMarkdown(
     // Group <question-steps> children into one <question-step> per question
     // (before sanitize, which allowlists the inserted tag).
     .use(rehypeQuestionSteps)
+    // Cloze gap tokens → <cloze-gap> elements + data-cloze key on the question
+    .use(rehypeClozeGaps)
     .use(rehypeAlignTags) // Rewrite <left>/<center>/<right> → <div class="es-align-*"> (before sanitize so it sees a plain div)
     .use(rehypeAllowPluginAttrs, schema) // Add this document's <plugin> attrs to the sanitize allowlist
     .use(rehypeExternalLinks) // Auto target=_blank for external links + title="_blank" opt-in

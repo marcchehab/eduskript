@@ -7,9 +7,9 @@
  * (lib/markdown-components.tsx), the exam scorer (lib/scoring/components.ts) and
  * the legacy PascalCase `<Question>` transform (lib/remark-plugins/quiz.ts).
  */
-export type QuestionType = 'single' | 'multiple' | 'text' | 'number' | 'range' | 'match'
+export type QuestionType = 'single' | 'multiple' | 'text' | 'number' | 'range' | 'match' | 'order' | 'cloze'
 
-const TYPES: readonly string[] = ['single', 'multiple', 'text', 'number', 'range', 'match']
+const TYPES: readonly string[] = ['single', 'multiple', 'text', 'number', 'range', 'match', 'order', 'cloze']
 const ALIASES: Record<string, QuestionType> = { multi: 'multiple' }
 
 export function normalizeQuestionType(raw: unknown): QuestionType {

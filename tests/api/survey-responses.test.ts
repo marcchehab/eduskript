@@ -292,4 +292,43 @@ describe('POST /api/survey-responses', () => {
       expect(mockPrisma.userData.create).not.toHaveBeenCalled()
     })
   })
+
+  describe('type="order" and type="cloze" answers', () => {
+    const surveyPage = {
+      id: VALID_PAGE_ID,
+      title: 'Survey',
+      content: '<survey><question id="o1" type="order"><answer>a</answer></question><question id="c1" type="cloze">x {{y}}</question></survey>',
+    }
+
+    it('stores orderAnswer and clozeAnswer', async () => {
+      vi.mocked(getServerSession).mockResolvedValue(null)
+      mockPrisma.page.findUnique.mockResolvedValue(surveyPage)
+      const res = await POST(makeRequest({
+        ...validBody,
+        answers: [
+          { questionId: 'o1', type: 'order', value: [2, 0, 1] },
+          { questionId: 'c1', type: 'cloze', value: { '0': 'Bern', x: 'dropped' } },
+        ],
+      }))
+      expect(res.status).toBe(201)
+      const rows = mockPrisma.userData.create.mock.calls.map((c: Array<{ data: { adapter: string; data: unknown } }>) => c[0].data)
+      expect(rows.find((r: { adapter: string }) => r.adapter === 'quiz-o1')?.data).toEqual({ isSubmitted: true, orderAnswer: [2, 0, 1] })
+      expect(rows.find((r: { adapter: string }) => r.adapter === 'quiz-c1')?.data).toEqual({ isSubmitted: true, clozeAnswer: { '0': 'Bern' } })
+    })
+
+    it.each([
+      ['order', [1, 1]],
+      ['order', { 0: 1 }],
+      ['cloze', ['Bern']],
+    ])('rejects a malformed %s value (400)', async (type, value) => {
+      vi.mocked(getServerSession).mockResolvedValue(null)
+      mockPrisma.page.findUnique.mockResolvedValue(surveyPage)
+      const res = await POST(makeRequest({
+        ...validBody,
+        answers: [{ questionId: type === 'order' ? 'o1' : 'c1', type, value }],
+      }))
+      expect(res.status).toBe(400)
+    })
+  })
 })
+

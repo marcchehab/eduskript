@@ -17,6 +17,8 @@ interface QuizData {
   isSubmitted: boolean
   textRatio?: number // Auto-check similarity (predict-output), 0–1
   matchRatio?: number // Match question: correct rows / rows, 0–1 (client-computed)
+  orderRatio?: number // Order question: lib/order-question.ts ratio, 0–1 (client-computed)
+  clozeRatio?: number // Cloze question: correct gaps / gaps, 0–1 (client-computed)
 }
 
 interface QuizResponseItem {
@@ -192,11 +194,16 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         } else {
           stats.wrong++
         }
-      } else if (typeof quizData?.textRatio === 'number' || typeof quizData?.matchRatio === 'number') {
-        // Auto-checked text answer (predict-output) or match question:
+      } else if (
+        typeof quizData?.textRatio === 'number' ||
+        typeof quizData?.matchRatio === 'number' ||
+        typeof quizData?.orderRatio === 'number' ||
+        typeof quizData?.clozeRatio === 'number'
+      ) {
+        // Auto-checked text answer (predict-output) or match/order/cloze question:
         // classify by ratio, matching the per-student icon and the
         // python-check bar.
-        const ratio = (quizData.textRatio ?? quizData.matchRatio) as number
+        const ratio = (quizData.textRatio ?? quizData.matchRatio ?? quizData.orderRatio ?? quizData.clozeRatio) as number
         if (ratio >= 1) { isCorrect = true; stats.correct++ }
         else if (ratio > 0) { isPartiallyCorrect = true; stats.partial++ }
         else { stats.wrong++ }

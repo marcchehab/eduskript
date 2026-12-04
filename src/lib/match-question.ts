@@ -75,9 +75,10 @@ function mulberry32(a: number): () => number {
  * input list → same order, so a reload shows the targets where they were. The
  * widget seeds with question id + user id (see quiz.tsx). Input order matters:
  * pass the canonical `matchTargets` list. The result may coincide with the
- * input order (no derangement is forced).
+ * input order (no derangement is forced). Generic: lib/order-question.ts
+ * shuffles item indices with it.
  */
-export function shuffleTargets(targets: string[], seed: string): string[] {
+export function shuffleTargets<T>(targets: T[], seed: string): T[] {
   const out = [...targets]
   const rand = mulberry32(hashSeed(seed))
   for (let i = out.length - 1; i > 0; i--) {

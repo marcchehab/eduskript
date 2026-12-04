@@ -68,4 +68,41 @@ describe('QuestionGizmo', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add id' }))
     expect(content()).toMatch(/<question type="single" id="[a-z0-9]+">/)
   })
+
+  it('order: lists the items in correct order, adds an item, switches to order/cloze', () => {
+    let content = SOURCE
+    const rewrite = vi.fn((fn: (c: string) => string | null) => {
+      const next = fn(content)
+      if (next !== null) content = next
+    })
+    render(
+      <QuestionGizmo line={2} type="order" hasId rewrite={rewrite}>
+        <answer>Red</answer>
+        <answer>Blue</answer>
+      </QuestionGizmo>
+    )
+    const bar = document.querySelector('[data-gizmo-order]')!
+    expect(bar.textContent).toContain('1.Red')
+    expect(bar.textContent).toContain('2.Blue')
+    fireEvent.click(screen.getByRole('button', { name: /Item/ }))
+    expect(content).toContain('<answer>Blue</answer>\n<answer>New item</answer>')
+    fireEvent.change(screen.getByLabelText('Question type'), { target: { value: 'cloze' } })
+    expect(content).toContain('<question type="cloze">')
+  })
+
+  it('cloze: gap count, hint without gaps, ignore-case toggle', () => {
+    let content = '<question type="cloze">\nA {{b}}\n</question>'
+    const rewrite = vi.fn((fn: (c: string) => string | null) => {
+      const next = fn(content)
+      if (next !== null) content = next
+    })
+    const { rerender } = render(<QuestionGizmo line={1} type="cloze" hasId clozeGapCount={2} rewrite={rewrite}>{null}</QuestionGizmo>)
+    expect(screen.getByText('2 gaps')).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('Ignore case'))
+    expect(content).toBe('<question type="cloze" ignore-case="true">\nA {{b}}\n</question>')
+    rerender(<QuestionGizmo line={1} type="cloze" hasId clozeGapCount={0} ignoreCase rewrite={rewrite}>{null}</QuestionGizmo>)
+    expect(screen.getByText(/No gaps yet/)).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('Ignore case'))
+    expect(content).toBe('<question type="cloze">\nA {{b}}\n</question>')
+  })
 })

@@ -30,6 +30,8 @@ import { generatePseudonym, getStableStudentNickname } from '@/lib/privacy/pseud
 import { RateLimiter, getClientIdentifier } from '@/lib/rate-limit'
 import { isItemPlacedOnSite } from '@/lib/site-access'
 import { sanitizeMatchAnswer } from '@/lib/match-question'
+import { sanitizeOrderAnswer } from '@/lib/order-question'
+import { sanitizeClozeAnswer } from '@/lib/cloze-question'
 
 const SURVEY_PROVIDER = 'survey'
 
@@ -47,7 +49,7 @@ const MAX_ANSWERS_PER_SUBMISSION = 50
 
 interface SurveyAnswerInput {
   questionId: string
-  type: 'single' | 'multiple' | 'text' | 'number' | 'range' | 'match'
+  type: 'single' | 'multiple' | 'text' | 'number' | 'range' | 'match' | 'order' | 'cloze'
   value: unknown
 }
 
@@ -71,9 +73,12 @@ function isValidBody(body: unknown): body is SurveyResponseBody {
     const ans = a as Record<string, unknown>
     if (typeof ans.questionId !== 'string' || !ans.questionId) return false
     if (typeof ans.type !== 'string') return false
-    if (!['single', 'multiple', 'text', 'number', 'range', 'match'].includes(ans.type)) return false
-    // match: { "<row index>": "<target>" } — reject any other shape outright.
+    if (!['single', 'multiple', 'text', 'number', 'range', 'match', 'order', 'cloze'].includes(ans.type)) return false
+    // match: { "<row index>": "<target>" }, order: [item indices], cloze:
+    // { "<gap index>": "<text>" } — reject any other shape outright.
     if (ans.type === 'match' && sanitizeMatchAnswer(ans.value) === null) return false
+    if (ans.type === 'order' && sanitizeOrderAnswer(ans.value) === null) return false
+    if (ans.type === 'cloze' && sanitizeClozeAnswer(ans.value) === null) return false
   }
   return true
 }
@@ -116,6 +121,16 @@ function answerValueToQuizData(a: SurveyAnswerInput): Prisma.InputJsonValue {
       return {
         isSubmitted: true,
         matchAnswer: sanitizeMatchAnswer(a.value) ?? {},
+      }
+    case 'order':
+      return {
+        isSubmitted: true,
+        orderAnswer: sanitizeOrderAnswer(a.value) ?? [],
+      }
+    case 'cloze':
+      return {
+        isSubmitted: true,
+        clozeAnswer: sanitizeClozeAnswer(a.value) ?? {},
       }
   }
 }

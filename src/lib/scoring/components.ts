@@ -45,6 +45,8 @@
  */
 
 import { parseMatchQuestionMarkdown } from '@/lib/match-question'
+import { parseOrderQuestionMarkdown } from '@/lib/order-question'
+import { parseClozeQuestionMarkdown } from '@/lib/cloze-question'
 import { normalizeQuestionType } from '@/lib/question-type'
 
 import { assessTagIndexByLine } from '@/lib/ai/feedback-context'
@@ -55,7 +57,7 @@ export interface GradableComponent {
   componentId: string
   kind: GradableKind
   /** Quiz subtype; undefined for the other kinds. */
-  questionType?: 'single' | 'multiple' | 'text' | 'number' | 'range' | 'match'
+  questionType?: 'single' | 'multiple' | 'text' | 'number' | 'range' | 'match' | 'order' | 'cloze'
   /** Declared max points from the markdown, if the author set `points=`. */
   maxPoints?: number
   /** Human label for the table — nearest preceding heading (any level). */
@@ -71,6 +73,11 @@ export interface GradableComponent {
   /** quiz type="match" only: rows (raw markdown label + correct target), so
    *  answers can be shown as "label → target" (submissions.ts). */
   matchRows?: Array<{ label: string; match: string }>
+  /** quiz type="order" only: item labels (raw markdown) in correct order. */
+  orderItems?: string[]
+  /** quiz type="cloze" only: accepted answers per gap + comparison options. */
+  clozeGaps?: string[][]
+  clozeOptions?: { ignoreCase: boolean; ignoreWhitespace: boolean }
 }
 
 function attr(tag: string, name: string): string | undefined {
@@ -260,13 +267,22 @@ export function parseGradableComponents(content: string): GradableComponent[] {
     if (hit.rule.kind === 'quiz') {
       const type = normalizeQuestionType(attr(hit.matched, 'type'))
       component.questionType = type
-      if (type === 'match') {
+      if (type === 'match' || type === 'order' || type === 'cloze') {
         // The question body: from the opening tag to the first </question>
         // (the outer loop still scans those lines; answers are not headings
         // or questions, so nothing is emitted twice).
         const rest = [line.slice(line.indexOf(hit.matched) + hit.matched.length), ...lines.slice(lineNo + 1)].join('\n')
         const end = rest.search(/<\/question>/i)
-        component.matchRows = parseMatchQuestionMarkdown(end >= 0 ? rest.slice(0, end) : rest).rows
+        const body = end >= 0 ? rest.slice(0, end) : rest
+        if (type === 'match') component.matchRows = parseMatchQuestionMarkdown(body).rows
+        else if (type === 'order') component.orderItems = parseOrderQuestionMarkdown(body)
+        else {
+          component.clozeGaps = parseClozeQuestionMarkdown(body)
+          component.clozeOptions = {
+            ignoreCase: (attr(hit.matched, 'ignore-case') ?? attr(hit.matched, 'ignorecase')) === 'true',
+            ignoreWhitespace: (attr(hit.matched, 'ignore-whitespace') ?? attr(hit.matched, 'ignorewhitespace')) === 'true',
+          }
+        }
       }
     }
   }

@@ -33,11 +33,15 @@ import { usePrintState } from '@/lib/print/print-mode'
 import { useRegisterSolution } from '@/lib/print/solutions'
 import { matchResult, matchTargets, answeredRowCount, shuffleTargets, type MatchAnswer } from '@/lib/match-question'
 import { MatchBoard } from './match-board'
+import { initialOrder, moveItem, normalizeOrder, orderResult } from '@/lib/order-question'
+import { OrderList } from './order-list'
+import { clozeResult, filledGapCount, type ClozeAnswer } from '@/lib/cloze-question'
+import { ClozeContext, type ClozeContextValue } from './cloze-gap'
 import { useQuestionStep } from './question-steps'
 import { questionStepDone } from '@/lib/question-steps'
 import { useSession } from 'next-auth/react'
 
-type QuestionType = 'single' | 'multiple' | 'text' | 'number' | 'range' | 'match'
+type QuestionType = 'single' | 'multiple' | 'text' | 'number' | 'range' | 'match' | 'order' | 'cloze'
 
 interface QuestionProps {
   children: ReactNode
@@ -84,6 +88,9 @@ interface QuestionProps {
   points?: number
   ignoreCase?: boolean
   ignoreWhitespace?: boolean
+  // type="cloze": accepted answers per gap, from the question's data-cloze
+  // attribute (rehypeClozeGaps, lib/cloze-question.ts).
+  clozeKey?: string[][]
   // Editor preview cursor-sync: original source lines of the <question> block.
   // Applied to the card root so clicking inside it maps to / highlights the
   // markdown. Threaded down via {...rest} to QuestionInner.
@@ -228,6 +235,17 @@ function extractMatchInfo(children: ReactNode): { rows: MatchRowInfo[]; targets:
   return { rows, targets: matchTargets(all) }
 }
 
+/**
+ * Items of a type="order" question: every `<answer>` in authored (= correct)
+ * order, densely indexed like choice options (lib/order-question.ts).
+ */
+function extractOrderItems(children: ReactNode): Array<{ label: ReactNode; text: string }> {
+  return Children.toArray(children).filter(isAnswerElement).map((el) => {
+    const { label } = splitAnswerContent(el.props)
+    return { label, text: extractTextFromChildren(label).trim() }
+  })
+}
+
 // Idle delay before an edited answer is autosaved. Text gets a longer window
 // because it's typed continuously — for text the primary save is the textarea's
 // blur (focus loss), and this idle value is just a safety net for a long pause
@@ -263,6 +281,7 @@ function QuestionInner({
   points,
   ignoreCase,
   ignoreWhitespace,
+  clozeKey,
   initialData,
   updateData,
   surveyMode = false,
@@ -329,6 +348,10 @@ function QuestionInner({
     initialData?.rangeAnswer ?? { min: minValue, max: maxValue }
   )
   const [matchAnswer, setMatchAnswer] = useState<MatchAnswer>(initialData?.matchAnswer ?? {})
+  // Order: null until the student moves something (the shuffled start order
+  // is not an answer). Cloze: gap index → typed text.
+  const [orderAnswer, setOrderAnswer] = useState<number[] | null>(initialData?.orderAnswer ?? null)
+  const [clozeAnswer, setClozeAnswer] = useState<ClozeAnswer>(initialData?.clozeAnswer ?? {})
   const [isSubmitted, setIsSubmitted] = useState(initialData?.isSubmitted ?? false)
   // Check mode: presses so far, and whether the question is finished (locked +
   // key revealed). `lastCheckedSig` is the answer that was last checked, so a
@@ -357,6 +380,7 @@ function QuestionInner({
   const shownNumber = blank ? minValue : numberAnswer
   const shownRange = blank ? { min: minValue, max: maxValue } : rangeAnswer
   const shownMatch: MatchAnswer = blank ? {} : matchAnswer
+  const shownCloze: ClozeAnswer = blank ? {} : clozeAnswer
   // The handlers also ignore input while blank, so touching the printed card
   // cannot overwrite the stored answer. `lockedLook`: the disabled look, off on
   // the blank card.
@@ -369,13 +393,15 @@ function QuestionInner({
   // re-sync local state. Outside review mode only while the student has not
   // changed anything since the last applied value: their input wins.
   // `appliedSigRef`: the answer fields last taken from initialData.
-  const answerFieldsSig = (d: Pick<QuizData, 'selected' | 'textAnswer' | 'numberAnswer' | 'rangeAnswer' | 'matchAnswer'> | null | undefined) =>
+  const answerFieldsSig = (d: Pick<QuizData, 'selected' | 'textAnswer' | 'numberAnswer' | 'rangeAnswer' | 'matchAnswer' | 'orderAnswer' | 'clozeAnswer'> | null | undefined) =>
     JSON.stringify([
       d?.selected ?? [],
       d?.textAnswer ?? '',
       d?.numberAnswer ?? minValue,
       d?.rangeAnswer ?? { min: minValue, max: maxValue },
       d?.matchAnswer ?? {},
+      d?.orderAnswer ?? null,
+      d?.clozeAnswer ?? {},
     ])
   const appliedSigRef = useRef(answerFieldsSig(initialData))
   // <question-steps>: true while the state comes from stored data (mount, or
@@ -385,7 +411,7 @@ function QuestionInner({
   useEffect(() => {
     const incoming = answerFieldsSig(initialData)
     if (!reviewMode) {
-      const current = answerFieldsSig({ selected, textAnswer, numberAnswer, rangeAnswer, matchAnswer })
+      const current = answerFieldsSig({ selected, textAnswer, numberAnswer, rangeAnswer, matchAnswer, orderAnswer: orderAnswer ?? undefined, clozeAnswer })
       if (current !== appliedSigRef.current || incoming === current) return
       // Re-seed the autosave baseline from the adopted answer instead of
       // saving it straight back (see the mount branch of the autosave effect).
@@ -397,6 +423,8 @@ function QuestionInner({
     setNumberAnswer(initialData?.numberAnswer ?? minValue)
     setRangeAnswer(initialData?.rangeAnswer ?? { min: minValue, max: maxValue })
     setMatchAnswer(initialData?.matchAnswer ?? {})
+    setOrderAnswer(initialData?.orderAnswer ?? null)
+    setClozeAnswer(initialData?.clozeAnswer ?? {})
     setIsSubmitted(initialData?.isSubmitted ?? false)
     setAttemptsUsed(initialData?.attempts ?? 0)
     setChecked(initialData?.checked ?? false)
@@ -489,6 +517,16 @@ function QuestionInner({
     })
   }
 
+  const handleClozeChange = (gap: number, text: string) => {
+    if (locked || blank) return
+    setClozeAnswer((prev) => {
+      const next = { ...prev }
+      if (text !== '') next[String(gap)] = text
+      else delete next[String(gap)]
+      return next
+    })
+  }
+
   // Matching question: rows/targets from the <answer match> children and the
   // live result against the key. Null result in surveys (no right/wrong) or
   // when the question has no rows.
@@ -511,16 +549,41 @@ function QuestionInner({
     ? shuffleTargets(matchInfo.targets, `${shuffleSeed ?? ''}:${shuffleUser}`)
     : []
 
+  // Ordering question: items in authored order; the student's order, or the
+  // seeded shuffle (same seed as the match targets) while untouched.
+  const orderItems = type === 'order' ? extractOrderItems(children) : []
+  const displayedOrder =
+    type === 'order'
+      ? orderAnswer && !blank
+        ? normalizeOrder(orderAnswer, orderItems.length)
+        : initialOrder(orderItems.length, `${shuffleSeed ?? ''}:${shuffleUser}`)
+      : []
+  const orderRes = type === 'order' && !surveyMode && orderItems.length > 0 ? orderResult(orderAnswer, orderItems.length) : null
+  const handleOrderMove = (from: number, to: number) => {
+    if (locked || blank) return
+    setOrderAnswer(moveItem(displayedOrder, from, to))
+  }
+
+  // Cloze: key from the data-cloze attribute; result per gap.
+  const clozeGaps = type === 'cloze' ? clozeKey ?? [] : []
+  const clozeRes = type === 'cloze' && !surveyMode && clozeGaps.length > 0 ? clozeResult(clozeAnswer, clozeGaps, compareOpts) : null
+  const clozeFilled = type === 'cloze' ? filledGapCount(clozeAnswer) : 0
+
   const isEmptyAnswer =
     ((type === 'single' || type === 'multiple') && selected.length === 0) ||
     (type === 'text' && !textAnswer.trim()) ||
     (type === 'number' && numberAnswer === undefined) ||
     (type === 'range' && rangeAnswer === undefined) ||
-    (type === 'match' && matchAnswered === 0)
-  // Check is only offered once every row has a target, so a stray click does
-  // not burn an attempt on a half-filled answer. Autosave still runs on any
-  // non-empty answer.
-  const checkBlocked = isEmptyAnswer || (type === 'match' && matchAnswered < matchRows.length)
+    (type === 'match' && matchAnswered === 0) ||
+    (type === 'order' && orderAnswer === null) ||
+    (type === 'cloze' && clozeFilled === 0)
+  // Check is only offered once every row has a target (every gap is filled),
+  // so a stray click does not burn an attempt on a half-filled answer.
+  // Autosave still runs on any non-empty answer.
+  const checkBlocked =
+    isEmptyAnswer ||
+    (type === 'match' && matchAnswered < matchRows.length) ||
+    (type === 'cloze' && clozeFilled < clozeGaps.length)
 
   // Slider auto-check: how close is the current answer to the author's target?
   // 1 = spot on, 0 = nothing to award. Null when the author set no `expected`,
@@ -585,6 +648,24 @@ function QuestionInner({
       }
     }
 
+    let orderFields: Partial<QuizData> = {}
+    if (type === 'order' && orderAnswer) {
+      orderFields = { orderAnswer }
+      if (orderRes) {
+        orderFields.orderRatio = orderRes.ratio
+        orderFields.orderScore = scoreFromRatio(orderRes.ratio, maxPoints)
+      }
+    }
+
+    let clozeFields: Partial<QuizData> = {}
+    if (type === 'cloze') {
+      clozeFields = { clozeAnswer }
+      if (clozeRes) {
+        clozeFields.clozeRatio = clozeRes.ratio
+        clozeFields.clozeScore = scoreFromRatio(clozeRes.ratio, maxPoints)
+      }
+    }
+
     return {
       isSubmitted: submitted,
       ...(checkMode ? { attempts: attemptsUsed, checked } : {}),
@@ -593,6 +674,8 @@ function QuestionInner({
       ...textFields,
       ...sliderFields,
       ...matchFields,
+      ...orderFields,
+      ...clozeFields,
       ...(type === 'number' ? { numberAnswer } : {}),
       ...(type === 'range' ? { rangeAnswer } : {})
     }
@@ -623,9 +706,9 @@ function QuestionInner({
   }, [saveState, syncBusy, online])
 
   const commitAutosave = () => {
-    // Match: removing the last connection must persist too, or the old
+    // Match/cloze: removing the last connection (emptying the last gap) must persist too, or the old
     // connections come back on reload. Saved as an unsubmitted empty answer.
-    const clearedMatch = type === 'match' && isEmptyAnswer && lastSavedSigRef.current !== null
+    const clearedMatch = (type === 'match' || type === 'cloze') && isEmptyAnswer && lastSavedSigRef.current !== null
     if (reviewMode || locked || (isEmptyAnswer && !clearedMatch)) return
     const data = buildQuizData(!clearedMatch)
     const sig = JSON.stringify(data)
@@ -655,13 +738,13 @@ function QuestionInner({
         reviewMode || stageLocked || isEmptyAnswer ? null : JSON.stringify(buildQuizData(true))
       return
     }
-    const delay = type === 'text' ? AUTOSAVE_TEXT_MS : AUTOSAVE_DISCRETE_MS
+    const delay = type === 'text' || type === 'cloze' ? AUTOSAVE_TEXT_MS : AUTOSAVE_DISCRETE_MS
     if (isSubmitted && !reviewMode && !stageLocked) setSaveState('saving')
     const t = setTimeout(commitAutosave, delay)
     autosaveTimerRef.current = t
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, textAnswer, numberAnswer, rangeAnswer, matchAnswer, reviewMode, stageLocked])
+  }, [selected, textAnswer, numberAnswer, rangeAnswer, matchAnswer, orderAnswer, clozeAnswer, reviewMode, stageLocked])
 
   // Live auto-check result for the text feedback panel (recomputed from the
   // current answer; matches the persisted score when the answer is unedited).
@@ -718,7 +801,11 @@ function QuestionInner({
           ? numberAnswer
           : type === 'match'
             ? Object.entries(matchAnswer).sort(([a], [b]) => Number(a) - Number(b))
-            : rangeAnswer
+            : type === 'cloze'
+              ? Object.entries(clozeAnswer).sort(([a], [b]) => Number(a) - Number(b))
+              : type === 'order'
+                ? orderAnswer
+                : rangeAnswer
   )
 
   // Is the current answer correct? null = nothing to grade against (choice
@@ -735,6 +822,8 @@ function QuestionInner({
     }
     if (type === 'text') return textResult ? textResult.exact : null
     if (type === 'match') return matchRes ? matchRes.ratio >= 1 : null
+    if (type === 'order') return orderRes ? orderRes.ratio >= 1 : null
+    if (type === 'cloze') return clozeRes ? clozeRes.ratio >= 1 : null
     return sliderRatio == null ? null : sliderRatio >= 1
   })()
 
@@ -766,7 +855,7 @@ function QuestionInner({
   // immediately (not through the debounced autosave) so a reload right after
   // the click can't lose the lock.
   const reportForLeaderboard = (data: QuizData) => {
-    const earned = data.choiceScore ?? data.textScore ?? data.sliderScore ?? data.matchScore
+    const earned = data.choiceScore ?? data.textScore ?? data.sliderScore ?? data.matchScore ?? data.orderScore ?? data.clozeScore
     if (points != null && earned != null && componentId && !isExamPage) reportScore({ componentId, earned })
   }
 
@@ -852,6 +941,32 @@ function QuestionInner({
       </div>
     )
 
+  // Cloze: the text the gaps live in. Normally the <question-prompt> wrapper;
+  // without one (content compiled outside rehypeMarkdownChildren) every
+  // non-answer child.
+  const clozeBody: ReactNode =
+    type !== 'cloze'
+      ? null
+      : (prompt ?? Children.toArray(children).filter((c) => !(isValidElement(c) && c.type === 'answer')))
+  const clozeContext: ClozeContextValue = {
+    key: clozeGaps,
+    value: (gap) => shownCloze[String(gap)] ?? '',
+    onChange: handleClozeChange,
+    onBlur: commitAutosave,
+    disabled: locked || blank,
+    lockedLook,
+    result: (gap) => {
+      if (!showResult || !clozeRes) return undefined
+      const r = clozeRes.gaps[gap]
+      // Like match rows: a blank gap counts as wrong once the key is out
+      // (not in instant mode, where the answer is still being worked on).
+      if (r === null) return revealed && mode !== 'instant' ? null : undefined
+      return r
+    },
+    revealKey: revealed,
+    idBase: optionIdBase,
+  }
+
   // Print view: the answer key goes to the solutions at the end when feedback
   // would reveal it online (not with feedback="none", exams or surveys), always
   // in solution mode 'all' (except surveys), never in 'none'. The key renders
@@ -874,6 +989,22 @@ function QuestionInner({
         <ul className="m-0">
           {matchRows.map((r, i) => <li key={i} className="my-0">{r.label} → {r.match}</li>)}
         </ul>
+      )
+    }
+    if (type === 'order') {
+      if (orderItems.length === 0) return null
+      return (
+        <ol className="m-0">
+          {orderItems.map((item, i) => <li key={i} className="my-0">{item.label}</li>)}
+        </ol>
+      )
+    }
+    if (type === 'cloze') {
+      if (clozeGaps.length === 0) return null
+      return (
+        <ol className="m-0">
+          {clozeGaps.map((accepted, i) => <li key={i} className="my-0">{accepted.join(' / ')}</li>)}
+        </ol>
       )
     }
     return sliderTarget ?? null
@@ -1292,6 +1423,103 @@ function QuestionInner({
         </div>
       )}
 
+      {/* Ordering question: sortable list (order-list.tsx), shuffled start
+          order. Feedback: items outside the longest correctly ordered run are
+          marked red ("has to move"); on full reveal the correct order is
+          listed below. */}
+      {type === 'order' && (
+        <div className="space-y-3">
+          {prompt && <div id={`${optionIdBase}-prompt`} className={PROMPT_CLASS}>{prompt}</div>}
+          <div className={cn(sessionStatus === 'loading' && 'invisible')}>
+            <OrderList
+              labelledBy={prompt ? `${optionIdBase}-prompt` : undefined}
+              disabled={locked || blank}
+              onMove={handleOrderMove}
+              items={displayedOrder.map((id, position) => ({
+                id,
+                label: orderItems[id]?.label,
+                text: orderItems[id]?.text ?? '',
+                // Marks only for a checked answer the student actually made.
+                result: showResult && orderRes && orderAnswer ? orderRes.positions[position] : undefined,
+              }))}
+            />
+          </div>
+          {showResult && orderRes && (
+            <div
+              className={cn(
+                'rounded-lg border p-3 text-sm',
+                (overrideRatio ?? orderRes.ratio) >= 1
+                  ? 'border-green-500/40 bg-green-500/10'
+                  : (overrideRatio != null ? overrideRatio > 0 : orderRes.ratio > 0)
+                      ? 'border-amber-500/40 bg-amber-500/10'
+                      : 'border-red-500/40 bg-red-500/10'
+              )}
+            >
+              <div className="flex items-center gap-1.5 font-medium">
+                <span
+                  className={
+                    (overrideRatio ?? orderRes.ratio) >= 1
+                      ? 'text-green-600 dark:text-green-400'
+                      : (overrideRatio != null ? overrideRatio > 0 : orderRes.ratio > 0)
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-red-600 dark:text-red-400'
+                  }
+                >
+                  {!orderAnswer
+                    ? 'Not answered'
+                    : orderRes.misplaced === 0
+                      ? 'Correct order'
+                      : `${orderRes.misplaced} ${orderRes.misplaced === 1 ? 'item' : 'items'} out of place`}
+                </span>
+                <span className="ml-auto tabular-nums text-muted-foreground">
+                  {autoCheckOverridden
+                    ? 'Auto-check · overridden by teacher'
+                    : `${scoreFromRatio(orderRes.ratio, maxPoints)} / ${maxPoints} pts`}
+                </span>
+              </div>
+              {revealed && orderRes.ratio < 1 && (
+                <div className="mt-2">
+                  <div>Correct order:</div>
+                  <ol className="my-1 list-decimal pl-6" data-order-key="">
+                    {orderItems.map((item, i) => <li key={i} className="my-0">{item.label}</li>)}
+                  </ol>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Cloze: the running text with an input per gap (cloze-gap.tsx reads
+          ClozeContext). Feedback: gaps coloured; on full reveal the expected
+          answer next to every wrong or blank gap. */}
+      {type === 'cloze' && (
+        <div className="space-y-3">
+          <ClozeContext.Provider value={clozeContext}>
+            <div className="leading-loose [&>p]:my-2" data-cloze-text="">{clozeBody}</div>
+          </ClozeContext.Provider>
+          {showResult && clozeRes && (
+            <div
+              className={cn(
+                'flex items-center gap-1.5 rounded-lg border p-3 text-sm font-medium',
+                (overrideRatio ?? clozeRes.ratio) >= 1
+                  ? 'border-green-500/40 bg-green-500/10 text-green-600 dark:text-green-400'
+                  : (overrideRatio != null ? overrideRatio > 0 : clozeRes.correct > 0)
+                      ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                      : 'border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400'
+              )}
+            >
+              <span>{clozeRes.correct} of {clozeRes.total} {clozeRes.total === 1 ? 'gap' : 'gaps'} correct</span>
+              <span className="ml-auto tabular-nums text-muted-foreground">
+                {autoCheckOverridden
+                  ? 'Auto-check · overridden by teacher'
+                  : `${scoreFromRatio(clozeRes.ratio, maxPoints)} / ${maxPoints} pts`}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Check mode footer: the Check button while the question is open, a
           verdict line once a check happened. Locked questions show nothing —
           the marked answers speak for themselves. */}
@@ -1313,7 +1541,11 @@ function QuestionInner({
                   ? 'Type an answer first.'
                   : type === 'match'
                     ? 'Connect every row first.'
-                    : 'Set a value first.'}
+                    : type === 'order'
+                      ? 'Move an item first.'
+                      : type === 'cloze'
+                        ? 'Fill in every gap first.'
+                        : 'Set a value first.'}
             </span>
           )}
           <Button size="sm" onClick={handleCheck} disabled={checkBlocked}>
@@ -1409,6 +1641,11 @@ function extractOptionsInfo(children: ReactNode, type: QuestionType) {
     extractMatchInfo(children).rows.forEach((r, i) => {
       optionLabels[i] = r.text || `Row ${i + 1}`
     })
+  } else if (type === 'order') {
+    // Item labels (index = stored orderAnswer entry) for the teacher view.
+    extractOrderItems(children).forEach((item, i) => {
+      optionLabels[i] = item.text || `Item ${i + 1}`
+    })
   }
 
   return { correctIndices, optionLabels }
@@ -1482,6 +1719,8 @@ function SurveyQuestion({
     if (type === 'number') return qd.numberAnswer
     if (type === 'range') return qd.rangeAnswer
     if (type === 'match') return qd.matchAnswer
+    if (type === 'order') return qd.orderAnswer
+    if (type === 'cloze') return qd.clozeAnswer
     return null
   }
 
@@ -1592,6 +1831,14 @@ function SyncedQuestion({
       const key = extractMatchInfo(children).rows.map((r) => r.match)
       return key.length > 0 && matchResult(qd.matchAnswer, key).ratio === 1
     }
+    if (type === 'order') {
+      const n = extractOrderItems(children).length
+      return n > 0 && orderResult(qd.orderAnswer, n).ratio === 1
+    }
+    if (type === 'cloze') {
+      const key = rest.clozeKey ?? []
+      return key.length > 0 && clozeResult(qd.clozeAnswer, key, { ignoreCase: rest.ignoreCase, ignoreWhitespace: rest.ignoreWhitespace }).ratio === 1
+    }
     if (type !== 'single' && type !== 'multiple') return false
     const sel = [...(qd.selected ?? [])].sort((a, b) => a - b)
     const correct = [...correctIndices].sort((a, b) => a - b)
@@ -1619,7 +1866,8 @@ function SyncedQuestion({
   // question's answer key (rendered here = trusted) and persists it as the
   // component's check score (ComponentScore source="check") — the same authoritative store python checks use.
   // The client-stored choiceScore/textScore is never trusted for the grade.
-  // Match questions score points × correct rows / rows.
+  // Match questions score points × correct rows / rows, cloze × correct gaps /
+  // gaps, order by the longest correctly ordered run (lib/order-question.ts).
   // Free text without an `expected` key and number/range yield no auto score
   // (teacher grades them manually via an override). Runs once per (student,
   // component); refreshGrades reloads the totals after.
@@ -1673,6 +1921,18 @@ function SyncedQuestion({
       const key = extractMatchInfo(children).rows.map((r) => r.match)
       if (key.length > 0) {
         earned = scoreFromRatio(matchResult(payload.matchAnswer, key).ratio, rest.points ?? 1)
+      }
+    } else if (type === 'order') {
+      // (LIS − 1) / (N − 1) of the stored order (lib/order-question.ts); no
+      // stored order (never moved) scores 0. Client-stored orderScore not trusted.
+      const n = extractOrderItems(children).length
+      if (n > 0) earned = scoreFromRatio(orderResult(payload.orderAnswer, n).ratio, rest.points ?? 1)
+    } else if (type === 'cloze') {
+      // Correct gaps / gaps against the rendered data-cloze key.
+      const key = rest.clozeKey ?? []
+      if (key.length > 0) {
+        const r = clozeResult(payload.clozeAnswer, key, { ignoreCase: rest.ignoreCase, ignoreWhitespace: rest.ignoreWhitespace })
+        earned = scoreFromRatio(r.ratio, rest.points ?? 1)
       }
     }
     if (earned == null) return
@@ -1770,7 +2030,7 @@ function SyncedQuestion({
           options={optionLabels}
           minValue={rest.minValue}
           maxValue={rest.maxValue}
-          autoCheck={(type === 'text' && rest.expected != null) || type === 'match'}
+          autoCheck={(type === 'text' && rest.expected != null) || type === 'match' || type === 'order' || type === 'cloze'}
         />
       )}
     </>
@@ -1798,19 +2058,43 @@ function StaticQuestion({
   minValue,
   maxValue,
   expected,
+  clozeKey,
 }: {
   children: ReactNode
   type?: QuestionProps['type']
   minValue?: number
   maxValue?: number
   expected?: string
+  clozeKey?: string[][]
 }) {
   const prompt = extractPrompt(children)
+  const staticCloze: ClozeContextValue = {
+    key: clozeKey ?? [],
+    value: () => '',
+    onChange: () => {},
+    onBlur: () => {},
+    disabled: true,
+    lockedLook: false,
+    result: () => undefined,
+    revealKey: false,
+    staticKey: true,
+    idBase: 'static',
+  }
   const options = Children.toArray(children).filter(isAnswerElement)
   const range = minValue !== undefined && maxValue !== undefined ? ` (${minValue} to ${maxValue})` : ''
   return (
     <div className="space-y-3 border rounded-lg p-4 shadow-xs bg-card my-4" aria-disabled="true">
-      {prompt && <div className={PROMPT_CLASS}>{prompt}</div>}
+      {prompt && type !== 'cloze' && <div className={PROMPT_CLASS}>{prompt}</div>}
+      {type === 'cloze' && (
+        <ClozeContext.Provider value={staticCloze}>
+          <div className="leading-loose">{prompt}</div>
+        </ClozeContext.Provider>
+      )}
+      {type === 'order' && (
+        <ol className="list-decimal space-y-1 pl-6">
+          {options.map((el, i) => <li key={i}>{splitAnswerContent(el.props).label}</li>)}
+        </ol>
+      )}
       {(type === 'single' || type === 'multiple') && (
         <ul className="space-y-2">
           {options.map((el, index) => {

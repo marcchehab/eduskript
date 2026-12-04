@@ -26,7 +26,7 @@ import { cn } from '@/lib/utils'
  * browser-stable identifier (acts like a cookie for survey deduplication).
  */
 
-export type SurveyAnswerType = 'single' | 'multiple' | 'text' | 'number' | 'range' | 'match'
+export type SurveyAnswerType = 'single' | 'multiple' | 'text' | 'number' | 'range' | 'match' | 'order' | 'cloze'
 
 export interface SurveyAnswer {
   questionId: string

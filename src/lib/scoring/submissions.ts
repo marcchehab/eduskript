@@ -14,6 +14,8 @@
  * - quiz text: the free-text answer (QuizData.textAnswer).
  * - quiz match: "1: <row label> → <chosen target>; 2: …" (labels from the page
  *   markdown via GradableComponent.matchRows).
+ * - quiz order: "<item> → <item> → …" in the student's order (orderItems).
+ * - quiz cloze: "1: <typed> (expected: …); 2: …" (clozeGaps + clozeOptions).
  * - quiz single/multiple/number/range: a compact textual rendering of the stored
  *   answer (these are auto-scored by the check source; AI scoring is mainly for
  *   code + free text, but we surface something rather than nothing).
@@ -25,6 +27,8 @@ import { prisma } from '@/lib/prisma'
 import type { GradableComponent } from './components'
 import type { QuizData } from '@/lib/userdata/types'
 import { formatMatchAnswer } from '@/lib/match-question'
+import { formatOrderAnswer } from '@/lib/order-question'
+import { formatClozeAnswer } from '@/lib/cloze-question'
 
 export interface ComponentSubmission {
   studentId: string
@@ -52,6 +56,12 @@ function quizText(raw: unknown, component?: GradableComponent): string {
   const d = (raw ?? {}) as QuizData
   if (d.matchAnswer && Object.keys(d.matchAnswer).length) {
     return formatMatchAnswer(d.matchAnswer, component?.matchRows?.map((r) => r.label))
+  }
+  if (Array.isArray(d.orderAnswer) && d.orderAnswer.length) {
+    return formatOrderAnswer(d.orderAnswer, component?.orderItems)
+  }
+  if (d.clozeAnswer && Object.keys(d.clozeAnswer).length) {
+    return formatClozeAnswer(d.clozeAnswer, component?.clozeGaps, component?.clozeOptions)
   }
   if (typeof d.textAnswer === 'string' && d.textAnswer.trim()) return d.textAnswer
   if (Array.isArray(d.selected) && d.selected.length) return `Selected options: ${d.selected.join(', ')}`

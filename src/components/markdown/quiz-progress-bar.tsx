@@ -7,6 +7,8 @@ import { useRealtimeEvents } from '@/hooks/use-realtime-events'
 import { useCurrentSite } from '@/contexts/current-site-context'
 import { getReverseMappingsForClass } from '@/lib/email-mapping-db'
 import { formatMatchAnswer } from '@/lib/match-question'
+import { formatOrderAnswer } from '@/lib/order-question'
+import { formatClozeAnswer } from '@/lib/cloze-question'
 
 function resolveDisplayName(
   r: { pseudonym: string; displayName: string },
@@ -197,6 +199,12 @@ interface QuizResponseItem {
     matchAnswer?: Record<string, string>
     matchRatio?: number
     matchScore?: number
+    orderAnswer?: number[]
+    orderRatio?: number
+    orderScore?: number
+    clozeAnswer?: Record<string, string>
+    clozeRatio?: number
+    clozeScore?: number
   } | null
   submittedAt: number | null
   isCorrect?: boolean
@@ -208,9 +216,9 @@ interface QuizProgressBarProps {
   className: string // Class name for display
   pageId: string
   componentId: string
-  questionType: 'single' | 'multiple' | 'text' | 'number' | 'range' | 'match'
+  questionType: 'single' | 'multiple' | 'text' | 'number' | 'range' | 'match' | 'order' | 'cloze'
   correctIndices: number[]
-  options?: string[] // Option labels (match: row labels) for displaying the answer
+  options?: string[] // Option labels (match: row labels, order: item labels) for displaying the answer
   minValue?: number  // For number/range visualization
   maxValue?: number  // For number/range visualization
   autoCheck?: boolean // Text question has an expected answer, or a classroom match question → show correctness
@@ -372,7 +380,8 @@ export function QuizProgressBar({
   // Correctness is meaningful for choice questions and for auto-checked text
   // (predict-output). Number/range and free text have no answer key here, so
   // the bar just shows "answered".
-  const showCorrectness = isChoiceQuestion || ((questionType === 'text' || questionType === 'match') && autoCheck)
+  const isRatioType = questionType === 'text' || questionType === 'match' || questionType === 'order' || questionType === 'cloze'
+  const showCorrectness = isChoiceQuestion || (isRatioType && autoCheck)
 
   // Format answer for display
   const formatAnswer = (response: QuizResponseItem) => {
@@ -414,6 +423,23 @@ export function QuizProgressBar({
       )
     }
 
+    if (questionType === 'order' || questionType === 'cloze') {
+      const d = response.data
+      const ratio = questionType === 'order' ? d.orderRatio : d.clozeRatio
+      const score = questionType === 'order' ? d.orderScore : d.clozeScore
+      return (
+        <span className="text-sm wrap-break-word">
+          {questionType === 'order' ? formatOrderAnswer(d.orderAnswer, options) : formatClozeAnswer(d.clozeAnswer)}
+          {ratio !== undefined && (
+            <span className="ml-1.5 whitespace-nowrap tabular-nums text-xs text-muted-foreground">
+              ({Math.round(ratio * 100)}%
+              {score !== undefined && `, ${score} pts`})
+            </span>
+          )}
+        </span>
+      )
+    }
+
     if (questionType === 'range' && response.data.rangeAnswer) {
       return (
         <span className="font-mono">
@@ -446,7 +472,9 @@ export function QuizProgressBar({
     const autoRatio =
       questionType === 'text' ? response.data.textRatio
         : questionType === 'match' ? response.data.matchRatio
-          : undefined
+          : questionType === 'order' ? response.data.orderRatio
+            : questionType === 'cloze' ? response.data.clozeRatio
+              : undefined
     if (autoRatio !== undefined) {
       const ratio = autoRatio
       if (ratio === 1) return <Check className="h-4 w-4 text-green-500" />

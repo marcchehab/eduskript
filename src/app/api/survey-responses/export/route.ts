@@ -16,6 +16,8 @@ import { prisma } from '@/lib/prisma'
 import { canManageSite } from '@/lib/site-access'
 import { getStudentDisplayName } from '@/lib/privacy/pseudonym'
 import { formatMatchAnswer } from '@/lib/match-question'
+import { formatOrderAnswer } from '@/lib/order-question'
+import { formatClozeAnswer } from '@/lib/cloze-question'
 
 interface StoredQuizData {
   isSubmitted?: boolean
@@ -24,6 +26,8 @@ interface StoredQuizData {
   numberAnswer?: number
   rangeAnswer?: { min: number; max: number }
   matchAnswer?: Record<string, string>
+  orderAnswer?: number[]
+  clozeAnswer?: Record<string, string>
 }
 
 function csvEscape(value: string): string {
@@ -42,6 +46,9 @@ function answerToCell(d: StoredQuizData | null): string {
   if (d.selected !== undefined) return d.selected.join(';')
   // Row numbers only (no labels: the CSV has no per-question markdown parse).
   if (d.matchAnswer !== undefined) return formatMatchAnswer(d.matchAnswer)
+  // Item numbers in the student's order; gap texts by gap number.
+  if (d.orderAnswer !== undefined) return formatOrderAnswer(d.orderAnswer)
+  if (d.clozeAnswer !== undefined) return formatClozeAnswer(d.clozeAnswer)
   return ''
 }
 
