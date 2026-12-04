@@ -69,6 +69,7 @@ import { OnlyFor } from '@/components/markdown/only-for'
 import { AIFeedback } from '@/components/markdown/ai-feedback'
 import { AiFeedbackSolutionGizmo, type AiFeedbackSolutionApi } from '@/components/markdown/ai-feedback-solution-gizmo'
 import { QuestionGizmo, type SourceRewrite } from '@/components/markdown/question-gizmo'
+import { QuestionSteps } from '@/components/markdown/question-steps'
 import { parseKaraLevel, karaAssetNames, karaSpeakers } from '@/lib/kara/world'
 import { EvidenceBoard } from '@/components/markdown/evidence-board'
 import type { KaraPageClue } from '@/lib/kara/world'
@@ -1121,6 +1122,9 @@ export function createMarkdownComponents(
     'quiz-option': QuizOptionComponent,
     'answer': QuizOptionComponent,
     'survey': Survey,
+    // <question-steps completed="keep|hide">: one question at a time. Editor flag:
+    // onSourceRewrite is only passed by an editable preview.
+    'question-steps': (props: Record<string, unknown>) => <QuestionSteps {...props} editor={!!onSourceRewrite} />,
     // <stickme> pins any wrapped content to the margin (general-purpose).
     // An optional id gives the resize width its own persistence slot. `width`
     // sets the pinned default width ("800px", "800", "50%"); a user's dragged

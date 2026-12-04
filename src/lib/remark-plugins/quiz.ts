@@ -33,7 +33,7 @@ export function remarkQuiz() {
         const v = sib?.type === 'html' ? sib.value : ''
         if (typeof v !== 'string') continue
         if (/<\/question>/.test(v)) break // a prior question already closed
-        if (/<question\b/.test(v) && !/<\/question>/.test(v)) { openNode = sib; break }
+        if (/<question(?=[\s>/])/.test(v) && !/<\/question>/.test(v)) { openNode = sib; break }
       }
       if (openNode) expectedToHoist.push({ parent, codeIndex: index, openNode })
     })
@@ -43,7 +43,7 @@ export function remarkQuiz() {
       const codeNode = parent.children[codeIndex]
       if (!/data-expected=/.test(openNode.value)) {
         const encoded = encodeURIComponent(codeNode.value ?? '')
-        openNode.value = openNode.value.replace(/(<question\b[^>]*?)>/, `$1 data-expected="${encoded}">`)
+        openNode.value = openNode.value.replace(/(<question(?=[\s>/])[^>]*?)>/, `$1 data-expected="${encoded}">`)
       }
       parent.children.splice(codeIndex, 1)
     }

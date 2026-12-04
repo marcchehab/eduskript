@@ -102,7 +102,7 @@ export const GRADABLE_KINDS: GradableKindRule[] = [
   {
     kind: 'quiz',
     source: 'tag',
-    match: /<question\b[^>]*>/i,
+    match: /<question(?=[\s>/])[^>]*>/i,
     componentId: (t) => {
       const id = attr(t, 'id')
       return id ? `quiz-${id}` : null
@@ -370,7 +370,7 @@ export function extractComponentContext(content: string, componentId: string): s
     if (inFence) continue
     if (/^#{1,2}\s+/.test(lines[i])) h1h2.push(i)
     else if (anchor < 0) {
-      const qMatch = lines[i].match(/<question\b[^>]*>/i)
+      const qMatch = lines[i].match(/<question(?=[\s>/])[^>]*>/i)
       if (qMatch && attr(qMatch[0], 'id') === rawId) anchor = i
     }
   }

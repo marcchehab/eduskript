@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 import { CircleCheck, Circle, CircleQuestionMark, Plus, Square, SquareCheck } from 'lucide-react'
 import { answerSummary } from './quiz'
+import { useQuestionStep } from './question-steps'
 import { normalizeQuestionType, type QuestionType } from '@/lib/question-type'
 import { addAnswer, setAnswerCorrect, setQuestionAttr } from '@/lib/quiz-source'
 
@@ -22,7 +23,10 @@ const TYPE_LABELS: Record<QuestionType, string> = {
 // imported, so this module does not pull CodeMirror into page bundles.
 const newQuestionId = () => Math.random().toString(36).slice(2, 7)
 
+// Explicit choices besides the default. Inside <question-steps> the default
+// is unlimited (quiz.tsx), elsewhere 1.
 const ATTEMPT_CHOICES = ['2', '3', '5', 'unlimited']
+const STEP_ATTEMPT_CHOICES = ['1', '2', '3', '5']
 
 interface QuestionGizmoProps {
   /** 1-based source line of the `<question>` tag (data-source-line-start). */
@@ -53,10 +57,13 @@ export function QuestionGizmo({ line, type: rawType, feedback, attempts, hasId, 
   const answers = isChoice ? answerSummary(children) : []
   const correctCount = answers.filter((a) => a.correct).length
   const feedbackValue = feedback === 'instant' || feedback === 'none' ? feedback : ''
-  const attemptsValue = attempts ?? ''
-  const attemptOptions = attemptsValue && !ATTEMPT_CHOICES.includes(attemptsValue) && attemptsValue !== '1'
-    ? [attemptsValue, ...ATTEMPT_CHOICES]
-    : ATTEMPT_CHOICES
+  const inSteps = useQuestionStep() !== null
+  const defaultAttempts = inSteps ? 'unlimited' : '1'
+  const choices = inSteps ? STEP_ATTEMPT_CHOICES : ATTEMPT_CHOICES
+  // The attribute's value, '' when it is absent or equals the default.
+  const attemptsValue = attempts === undefined || attempts === defaultAttempts ? '' : attempts
+  const attemptOptions = attemptsValue && !choices.includes(attemptsValue) ? [attemptsValue, ...choices] : choices
+  const attemptsLabel = (a: string) => a === 'unlimited' ? 'Unlimited attempts' : a === '1' ? '1 attempt' : `${a} attempts`
 
   const setAttr = (attr: string, value: string | null) => rewrite((c) => setQuestionAttr(c, line, attr, value))
 
@@ -69,7 +76,7 @@ export function QuestionGizmo({ line, type: rawType, feedback, attempts, hasId, 
 
   return (
     <div
-      className="not-prose mt-4 -mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-dashed border-border px-2 py-1.5 text-xs text-muted-foreground"
+      className="not-prose mt-4 -mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-dashed border-border px-2 py-1.5 font-sans text-xs! text-muted-foreground"
       data-question-gizmo=""
     >
       <CircleQuestionMark className="h-3.5 w-3.5 shrink-0" />
@@ -92,13 +99,14 @@ export function QuestionGizmo({ line, type: rawType, feedback, attempts, hasId, 
       {feedbackValue === '' && (
         <select
           aria-label="Attempts"
-          value={attemptsValue === '1' ? '' : attemptsValue}
+          title={inSteps ? 'In step-by-step questions the default is unlimited: the next step waits for a correct answer.' : undefined}
+          value={attemptsValue}
           onChange={(e) => setAttr('attempts', e.target.value || null)}
           className={select}
         >
-          <option value="">1 attempt</option>
+          <option value="">{attemptsLabel(defaultAttempts)}</option>
           {attemptOptions.map((a) => (
-            <option key={a} value={a}>{a === 'unlimited' ? 'Unlimited attempts' : `${a} attempts`}</option>
+            <option key={a} value={a}>{attemptsLabel(a)}</option>
           ))}
         </select>
       )}
@@ -108,7 +116,7 @@ export function QuestionGizmo({ line, type: rawType, feedback, attempts, hasId, 
           <button
             type="button"
             onClick={() => setAttr('id', newQuestionId())}
-            className="rounded border border-border px-1.5 py-0.5 text-foreground hover:bg-accent"
+            className="rounded border border-border px-1.5 py-0.5 text-xs text-foreground hover:bg-accent"
           >
             Add id
           </button>
@@ -128,7 +136,7 @@ export function QuestionGizmo({ line, type: rawType, feedback, attempts, hasId, 
                 aria-pressed={a.correct}
                 title={a.correct ? 'Correct. Click to unmark.' : 'Click to mark as correct'}
                 className={
-                  'inline-flex max-w-[14rem] items-center gap-1 rounded border px-1.5 py-0.5 hover:bg-accent ' +
+                  'inline-flex max-w-[14rem] items-center gap-1 rounded border px-1.5 py-0.5 text-xs hover:bg-accent ' +
                   (a.correct ? 'border-green-600/60 text-green-700 dark:text-green-400' : 'border-border text-foreground')
                 }
               >
@@ -140,7 +148,7 @@ export function QuestionGizmo({ line, type: rawType, feedback, attempts, hasId, 
           <button
             type="button"
             onClick={() => rewrite((c) => addAnswer(c, line))}
-            className="inline-flex items-center gap-1 rounded border border-dashed border-border px-1.5 py-0.5 hover:bg-accent"
+            className="inline-flex items-center gap-1 rounded border border-dashed border-border px-1.5 py-0.5 text-xs hover:bg-accent"
           >
             <Plus className="h-3 w-3" /> Answer
           </button>

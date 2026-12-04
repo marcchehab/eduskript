@@ -37,6 +37,7 @@ import { rehypeColorTitle } from './rehype-plugins/color-title'
 import { rehypeHeadingSectionIds } from './rehype-plugins/heading-section-ids'
 import { rehypeMarkdownChildren, rehypeCaptureRawRanges, rehypeMarkRawText } from './rehype-plugins/markdown-children'
 import { rehypeQuizFeedback } from './rehype-plugins/quiz-feedback'
+import { rehypeQuestionSteps } from './rehype-plugins/question-steps'
 import { rehypeAllowPluginAttrs } from './rehype-plugins/plugin-attrs'
 import { rehypeColorClasses } from './rehype-plugins/color-classes'
 import { rehypeMathHtml } from './rehype-plugins/math-html'
@@ -105,6 +106,8 @@ export const sanitizeSchema = {
     'answer',
     'answer-feedback', // Parsed feedback="…" markdown, inserted by rehypeQuizFeedback
     'survey', // <Survey> region marker — wraps <Question>s for anonymous-submission flow
+    'question-steps', // <question-steps completed="keep|hide">: one question at a time (question-steps.tsx)
+    'question-step', // One step of a <question-steps>, inserted by rehypeQuestionSteps
     'mermaid-diagram',
     'function-plot', // ```plot fence; body rides in data-spec
     'tikz-figure', // ```tikz fence; body rides in data-source
@@ -233,6 +236,8 @@ export const sanitizeSchema = {
     'onlyfor': ['auth', 'anon', 'students', 'prompt', 'class', 'print', 'screen'],
     'question': ['id', 'type', 'showfeedback', 'feedback', 'attempts', 'expected', 'tolerance', 'window', 'minvalue', 'maxvalue', 'step', 'minlabel', 'maxlabel', 'gateat', 'gate-at', 'dataGateAt', 'data-gate-at', 'points', 'data-expected', 'dataExpected', 'ignore-case', 'ignorecase', 'ignore-whitespace', 'ignorewhitespace'],
     'quiz-option': ['correct', 'is', 'feedback'],
+    'question-steps': ['completed', 'dataMissingIds', 'data-missing-ids'],
+    'question-step': ['dataTrailing', 'data-trailing'],
     'answer': ['correct', 'is', 'feedback', 'from', 'match'],
     'yt': ['time', 'videoid', 'label'],
     'stickme': ['id', 'width'],
@@ -476,7 +481,7 @@ function normalizeQuestionSpacing(markdown: string): string {
  */
 const CONTAINER_TAGS = [
   'flex', 'flex-item', 'tabs-container', 'tab-item',
-  'fullwidth', 'stickme', 'left', 'center', 'right', 'question', 'kara-archive', 'solution',
+  'fullwidth', 'stickme', 'left', 'center', 'right', 'question', 'kara-archive', 'solution', 'question-steps',
 ]
 
 /**
@@ -551,7 +556,7 @@ function delimitContainerTags(markdown: string): string {
       // (CommonMark: HTML type 7 cannot interrupt a paragraph), leaving the
       // container open to the end of the page. <question> keeps its raw
       // prompt text (see rehypeMarkdownChildren).
-      if (!/^\s*<(question|kara-archive)\b/i.test(line) && !blank(lines[i + 1])) out.push('')
+      if (!/^\s*<(question|kara-archive)(?=[\s>])/i.test(line) && !blank(lines[i + 1])) out.push('')
     } else if (!inFence && closeRe.test(line)) {
       if (!/^\s*<\/(question|kara-archive)>/i.test(line) && out.length > 0 && !blank(out[out.length - 1])) out.push('')
       out.push(line)
@@ -608,6 +613,9 @@ export async function compileMarkdown(
     // Turn feedback="…" attributes into <answer-feedback> children so their
     // markdown and $math$ render (must precede sanitize + rehypeKatex).
     .use(rehypeQuizFeedback)
+    // Group <question-steps> children into one <question-step> per question
+    // (before sanitize, which allowlists the inserted tag).
+    .use(rehypeQuestionSteps)
     .use(rehypeAlignTags) // Rewrite <left>/<center>/<right> → <div class="es-align-*"> (before sanitize so it sees a plain div)
     .use(rehypeAllowPluginAttrs, schema) // Add this document's <plugin> attrs to the sanitize allowlist
     .use(rehypeExternalLinks) // Auto target=_blank for external links + title="_blank" opt-in

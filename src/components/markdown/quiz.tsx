@@ -33,6 +33,8 @@ import { usePrintState } from '@/lib/print/print-mode'
 import { useRegisterSolution } from '@/lib/print/solutions'
 import { matchResult, matchTargets, answeredRowCount, shuffleTargets, type MatchAnswer } from '@/lib/match-question'
 import { MatchBoard } from './match-board'
+import { useQuestionStep } from './question-steps'
+import { questionStepDone } from '@/lib/question-steps'
 import { useSession } from 'next-auth/react'
 
 type QuestionType = 'single' | 'multiple' | 'text' | 'number' | 'range' | 'match'
@@ -299,7 +301,11 @@ function QuestionInner({
         ? 'exam'
         : feedbackProp ?? (showFeedbackProp === undefined ? 'check' : showFeedbackProp ? 'instant' : 'none')
   const checkMode = mode === 'check'
-  const attemptsMax = checkMode ? Math.max(1, attemptsProp ?? 1) : 1
+  // Inside <question-steps> the next step waits for a correct answer, so
+  // attempts default to unlimited there (one wrong Check would otherwise
+  // finish the question with the key revealed). An explicit attempts wins.
+  const questionStep = useQuestionStep()
+  const attemptsMax = checkMode ? Math.max(1, attemptsProp ?? (questionStep ? Infinity : 1)) : 1
   // A question in a handed-in (past) exam stage is fully read-only, regardless
   // of submit state — folded into the gates + disabled props below.
   // Review mode (graded read-only view) locks the widget just like a handed-in
@@ -372,6 +378,10 @@ function QuestionInner({
       d?.matchAnswer ?? {},
     ])
   const appliedSigRef = useRef(answerFieldsSig(initialData))
+  // <question-steps>: true while the state comes from stored data (mount, or
+  // late data adopted below) rather than from the student acting now. Read
+  // and cleared by the step report further down.
+  const stepRestoredRef = useRef(true)
   useEffect(() => {
     const incoming = answerFieldsSig(initialData)
     if (!reviewMode) {
@@ -390,6 +400,7 @@ function QuestionInner({
     setIsSubmitted(initialData?.isSubmitted ?? false)
     setAttemptsUsed(initialData?.attempts ?? 0)
     setChecked(initialData?.checked ?? false)
+    stepRestoredRef.current = true
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialData, reviewMode])
 
@@ -726,6 +737,28 @@ function QuestionInner({
     if (type === 'match') return matchRes ? matchRes.ratio >= 1 : null
     return sliderRatio == null ? null : sliderRatio >= 1
   })()
+
+  // <question-steps>: report to the wrapper whether this question is done, from
+  // the same state that survives a reload (checked / isSubmitted + the answer),
+  // so step progress needs no storage of its own. Keyed by componentId so a
+  // remount reports under the same key. `fresh`: done because of an action in
+  // this visit, not restored (the wrapper keeps such a step visible in hide mode).
+  const stepDone = questionStepDone(mode, { checked, isSubmitted, correct: currentCorrect })
+  const stepKey = componentId ?? optionIdBase
+  // Fresh = a false→true transition not caused by adopting stored data. The
+  // last-reported value (not a mount flag) makes this safe under StrictMode's
+  // double effect run. Known limit: late stored data that does not change
+  // stepDone leaves the restored flag set until the next transition, so the
+  // student's own solve right after counts as restored (the step just hides).
+  const stepLastDoneRef = useRef<boolean | null>(null)
+  useEffect(() => {
+    const fresh = stepDone && stepLastDoneRef.current === false && !stepRestoredRef.current
+    if (stepLastDoneRef.current !== stepDone) {
+      stepRestoredRef.current = false
+      stepLastDoneRef.current = stepDone
+    }
+    questionStep?.report(stepKey, stepDone, fresh)
+  }, [questionStep, stepKey, stepDone])
 
   // Check mode: the student pressed Check. Count the attempt, finish the
   // question when the answer is correct, ungradable, or this was the last
