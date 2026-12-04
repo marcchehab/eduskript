@@ -1338,10 +1338,12 @@ article.prose-theme > div > :first-child {
   line-height: 1.7142857;
 }
 
-/* Column widths set with the table gizmo (<colgroup><col style="width: N%">):
+/* Column widths set with the table gizmo (<colgroup><col style="width: N%">;
+   the gizmo writes a colgroup only when widths are set — a [style] selector
+   is not allowed here, see tests/lib/annotations/pinch-zoom.test.ts):
    fixed layout, so the widths are applied as written. With auto layout they
    are only hints and long cell content widens its column anyway. */
-.prose-theme table:has(> colgroup > col[style*="width"]) {
+.prose-theme table:has(> colgroup) {
   table-layout: fixed;
 }
 
