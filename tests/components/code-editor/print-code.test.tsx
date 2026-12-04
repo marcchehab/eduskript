@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest'
 import { render, act, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { compileMarkdown } from '@/lib/markdown-compiler'
@@ -23,6 +23,27 @@ async function renderMd(md: string) {
   const tree = (await compileMarkdown(md, { components })) as ReactNode
   return render(<>{tree}</>)
 }
+
+// CodeBlock loads CodeMirror with dynamic import() after mount. Without
+// preloading, those imports can still be pending when the file's environment
+// is torn down → vitest "EnvironmentTeardownError" (flaky, pre-commit/pre-push).
+// Importing them here puts them in the module cache before any test renders.
+beforeAll(async () => {
+  await Promise.all([
+    import('@codemirror/view'),
+    import('@codemirror/state'),
+    import('@codemirror/language'),
+    import('@codemirror/lang-python'),
+    import('@codemirror/lang-javascript'),
+    import('@codemirror/lang-html'),
+    import('@codemirror/lang-css'),
+    import('@codemirror/lang-sql'),
+    import('@codemirror/lang-json'),
+    import('@replit/codemirror-indentation-markers'),
+    import('@fsegurai/codemirror-theme-vscode-light'),
+    import('@fsegurai/codemirror-theme-vscode-dark'),
+  ])
+})
 
 const print = (active: boolean) => act(() => { setPrintState({ active }) })
 afterEach(() => print(false))
