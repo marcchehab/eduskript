@@ -14,14 +14,16 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
-import { Plus, FileText } from 'lucide-react'
+import { Plus, FileText, ClipboardCheck } from 'lucide-react'
 
 interface CreatePageModalProps {
   skriptId: string
   onPageCreated: () => void
+  /** Create an Assessment of kind "assignment" instead of a normal page. */
+  assignment?: boolean
 }
 
-export function CreatePageModal({ skriptId, onPageCreated }: CreatePageModalProps) {
+export function CreatePageModal({ skriptId, onPageCreated, assignment = false }: CreatePageModalProps) {
   const [open, setOpen] = useState(false)
   const [formData, setFormData] = useState({
     title: '',
@@ -51,7 +53,8 @@ export function CreatePageModal({ skriptId, onPageCreated }: CreatePageModalProp
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...formData,
-          skriptId
+          skriptId,
+          ...(assignment ? { assignment: true } : {})
         })
       })
 
@@ -73,25 +76,27 @@ export function CreatePageModal({ skriptId, onPageCreated }: CreatePageModalProp
   return (
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>
-          <button className="flex items-center gap-2 w-full px-2 py-1.5 rounded-md text-sm text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer">
+          <button className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer">
             <Plus className="w-4 h-4 shrink-0" />
-            <FileText className="w-4 h-4 shrink-0" />
-            <span>Add page</span>
+            {assignment ? <ClipboardCheck className="w-4 h-4 shrink-0" /> : <FileText className="w-4 h-4 shrink-0" />}
+            <span className="truncate">{assignment ? 'Add assignment' : 'Add page'}</span>
           </button>
         </DialogTrigger>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Create New Page</DialogTitle>
+          <DialogTitle>{assignment ? 'Create New Assignment' : 'Create New Page'}</DialogTitle>
           <DialogDescription>
-            Add a new page to this skript.
+            {assignment
+              ? 'Add an assignment page to this skript. Students hand it in for scoring.'
+              : 'Add a new page to this skript.'}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit}>
           <div className="grid gap-4 py-4">
             <div className="space-y-2">
-              <Label htmlFor="title">Page Title *</Label>
+              <Label htmlFor={assignment ? "assignment-title" : "title"}>Page Title *</Label>
               <Input
-                id="title"
+                id={assignment ? "assignment-title" : "title"}
                 name="title"
                 placeholder="Enter page title"
                 value={formData.title}
@@ -100,9 +105,9 @@ export function CreatePageModal({ skriptId, onPageCreated }: CreatePageModalProp
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="slug">URL Slug *</Label>
+              <Label htmlFor={assignment ? "assignment-slug" : "slug"}>URL Slug *</Label>
               <Input
-                id="slug"
+                id={assignment ? "assignment-slug" : "slug"}
                 name="slug"
                 placeholder="url-friendly-name"
                 value={formData.slug}
@@ -126,7 +131,7 @@ export function CreatePageModal({ skriptId, onPageCreated }: CreatePageModalProp
               type="submit"
               disabled={isLoading || !formData.title.trim() || !formData.slug.trim()}
             >
-              {isLoading ? 'Creating...' : 'Create Page'}
+              {isLoading ? 'Creating...' : assignment ? 'Create Assignment' : 'Create Page'}
             </Button>
           </DialogFooter>
         </form>

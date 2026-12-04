@@ -58,10 +58,10 @@ For high-stakes exams, integrate with [Safe Exam Browser](https://safeexambrowse
 - **No app switching** — SEB takes over the screen; alt-tab is disabled at the OS level.
 - **Full-screen mandatory** — student can't shrink or minimize the window.
 
-Enable SEB on a per-page basis via the exam settings panel. Eduskript generates the SEB configuration link automatically — share it with students before the exam. They install SEB once, then use it for every exam.
+Choose **Exam** (instead of Assignment) in the page editor: every exam requires SEB, an assignment never does. Eduskript generates the SEB configuration link automatically — share it with students before the exam. They install SEB once, then use it for every exam.
 
-> [!info] SEB is optional
-> For lower-stakes assessments (in-class quizzes, practice tests), you can skip SEB entirely. The `max-checks` option on `python-check` gives you some protection against brute-forcing even without SEB.
+> [!info] Without SEB: use an Assignment
+> For lower-stakes assessments (in-class quizzes, practice tests, homework), choose **Assignment**: same hand-in and grading, no SEB. The `max-checks` option on `python-check` gives you some protection against brute-forcing even without SEB.
 
 ---
 
@@ -116,7 +116,7 @@ Three check attempts before the button locks. Students have to think, not just g
 ## Typical exam workflow
 
 1. **Build the exam** — create a skript (or reuse an existing one), mark relevant pages as exam type, write your `python-check` blocks
-2. **Set up SEB config** — enable per page, share the config link with students in advance
+2. **Set up SEB config** — choose Exam, share the config link with students in advance
 3. **Test it yourself** — open the exam in your own SEB to make sure everything works
 4. **5 minutes before** — switch all exam pages to **Lobby** state for the right class
 5. **At start time** — switch to **Open**, students see the exam content
@@ -151,7 +151,7 @@ None of this is foolproof. For truly high-stakes exams, combine SEB + proctoring
 |------|-------|
 | Mark a page as an exam | Page editor → page-type dropdown → Exam |
 | Per-class exam state | Exam settings panel → state per class |
-| Require Safe Exam Browser | Exam settings → Require SEB → get config link |
+| Require Safe Exam Browser | Choose Exam (not Assignment) → get config link |
 | Limit attempts on auto-graded code | `max-checks="3"` on the `python-check` block |
 | Review submissions | Dashboard → Classes → [class] → Submissions |
 | Grade + comment | Submissions interface → per-student detail |

@@ -2,7 +2,7 @@
  * Exam Header Component
  *
  * Fixed header shown during exam mode with:
- * - Hand in & Quit button (left side, always visible)
+ * - Hand in button (left side, always visible)
  * - Exam title (center)
  * - Student info, font controls, theme toggle (right side)
  */

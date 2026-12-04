@@ -1602,7 +1602,7 @@ const CodeMirrorEditor = function CodeMirrorEditor({
     insertBlockTemplate(`<solution>\n${placeholder}\n</solution>\n`, ['<solution>\n'.length, '<solution>\n'.length + placeholder.length])
   }
   const insertLeaderboard = () => insertBlockTemplate('<leaderboard />\n')
-  const insertAiFeedback = () => insertBlockTemplate('<ai-feedback prompt="Check the work in this section. Point out the first error, do not reveal the solution." />\n')
+  const insertAiFeedback = () => insertBlockTemplate('<assess ai prompt="Check the work in this section. Point out the first error, do not reveal the solution." />\n')
   const insertCta = () => insertBlockTemplate('<cta href="https://eduskript.org">Visit Eduskript</cta>\n')
   const insertAudio = () => insertBlockTemplate('<audio controls src=""></audio>\n')
 

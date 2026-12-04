@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => ({
     userData: { findMany: vi.fn(), findFirst: vi.fn() },
     userDataCheckpoint: { create: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() },
     examSession: { findUnique: vi.fn() },
+    examSubmission: { findFirst: vi.fn() },
     $transaction: vi.fn(),
   },
 }))
@@ -143,6 +144,33 @@ describe('class responses are isolated per site', () => {
     )
     expect(res.status).toBe(200)
     expect(p.userData.findMany.mock.calls[0][0].where.siteId).toBe('site-a')
+  })
+
+  it('handin=1 returns the latest hand-in snapshot per adapter while submitted', async () => {
+    asUser('teacher-a')
+    p.examSubmission.findFirst.mockResolvedValueOnce({ submittedAt: new Date(1000) })
+    p.userDataCheckpoint.findMany.mockResolvedValueOnce([
+      { componentId: 'annotations', payload: { canvasData: '[1]' }, createdAt: new Date(2000) },
+    ])
+    const res = await studentUserData(
+      req('/api/classes/class-a/students/stud-1/user-data?pageId=page-1&siteId=site-a&adapters=annotations,spacers&handin=1'),
+      { params: Promise.resolve({ id: 'class-a', studentId: 'stud-1' }) },
+    )
+    const body = await res.json()
+    expect(body.handin).toEqual({ annotations: { data: { canvasData: '[1]' }, createdAt: 2000 } })
+    const q = p.userDataCheckpoint.findMany.mock.calls.at(-1)![0]
+    expect(q.where).toMatchObject({ userId: 'stud-1', siteId: 'site-a', pageId: 'page-1', kind: 'handin' })
+    expect(q.distinct).toEqual(['componentId'])
+  })
+
+  it('handin=1 without a submission (reopened) returns no snapshot', async () => {
+    asUser('teacher-a')
+    p.examSubmission.findFirst.mockResolvedValueOnce(null)
+    const res = await studentUserData(
+      req('/api/classes/class-a/students/stud-1/user-data?pageId=page-1&siteId=site-a&adapters=annotations&handin=1'),
+      { params: Promise.resolve({ id: 'class-a', studentId: 'stud-1' }) },
+    )
+    expect((await res.json()).handin).toBeUndefined()
   })
 
   it('implicit survey class is bound to its own page (bughunt #35)', async () => {

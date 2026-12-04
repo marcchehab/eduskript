@@ -16,18 +16,21 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { runChecksForStudents } from '@/lib/scoring/run-checks.client'
 import { withSite } from '@/lib/site-scope-client'
+import type { GradableKind } from '@/lib/scoring/components'
 
 export interface ComponentReview {
   componentId: string
-  kind: 'quiz' | 'python'
+  kind: GradableKind
   questionType: string | null
   label: string | null
+  /** h1/h2 section heading (display-only per-section totals). */
+  section?: string | null
   earned: number
   max: number
   autoEarned: number
   /** The ai-source points, if an AI score exists (null otherwise). */
   aiEarned: number | null
-  /** Which source won the effective points: 'check' | 'ai' | 'override' | null. */
+  /** Which source won the effective points: 'check' | 'plugin' | 'ai' | 'override' | null. */
   effectiveSource: string | null
   answered: boolean
   overridden: boolean
@@ -41,6 +44,9 @@ export interface ComponentReview {
    *  the grade UI edit it in place and detect AI scores made against an older one. */
   rubric: ComponentRubric | null
   answerPayload: unknown
+  /** `<assess>` only, teacher only: the section's <solution> blocks
+   *  (review route). Absent otherwise. */
+  solutions?: { title: string | null; markdown: string; hidden: boolean }[]
 }
 
 export interface ComponentRubric {
@@ -54,11 +60,12 @@ export interface ComponentRubric {
 }
 
 export interface ComponentScoreSource {
-  source: string // 'check' | 'ai' | 'override'
+  source: string // 'check' | 'plugin' | 'ai' | 'override'
   earned: number | null
   max: number | null
   feedback: string | null
-  /** check: { passed, total }; ai: { model, rubricId, criteria: [...] }. */
+  /** check: { passed, total }; ai: { model, rubricId, criteria: [...] };
+   *  plugin: { passed: 0, total: 0 } (unused). */
   meta: unknown
 }
 

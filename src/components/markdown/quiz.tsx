@@ -3,9 +3,10 @@
 import { mathText } from '@/components/markdown/math-html'
 import { useState, useEffect, useRef, useId, ReactNode, ReactElement, Children, isValidElement } from 'react'
 import { useSyncedUserData } from '@/lib/userdata'
+import { useOptionalSyncStatus } from '@/lib/userdata/provider'
 import type { QuizData } from '@/lib/userdata/types'
 import { cn } from '@/lib/utils'
-import { Check, X } from 'lucide-react'
+import { Check, X, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTeacherClass } from '@/contexts/teacher-class-context'
 import { QuizProgressBar } from './quiz-progress-bar'
@@ -355,12 +356,32 @@ function QuestionInner({
   // the blank card.
   const lockedLook = locked && !blank
 
-  // Review mode swaps initialData to the reviewed student's answer *after* mount
-  // (it arrives from an async fetch), so re-sync local state when it changes.
-  // useState only reads its initializer once. Gated to reviewMode (read-only),
-  // so it never fights live editing on a normal attempt.
+  // initialData can change after mount: review mode swaps in the reviewed
+  // student's answer (async fetch), and in a fresh browser (new device, or
+  // IndexedDB wiped at hand-in) the sync engine delivers the server answer
+  // after the empty local read. useState only reads its initializer once, so
+  // re-sync local state. Outside review mode only while the student has not
+  // changed anything since the last applied value: their input wins.
+  // `appliedSigRef`: the answer fields last taken from initialData.
+  const answerFieldsSig = (d: Pick<QuizData, 'selected' | 'textAnswer' | 'numberAnswer' | 'rangeAnswer' | 'matchAnswer'> | null | undefined) =>
+    JSON.stringify([
+      d?.selected ?? [],
+      d?.textAnswer ?? '',
+      d?.numberAnswer ?? minValue,
+      d?.rangeAnswer ?? { min: minValue, max: maxValue },
+      d?.matchAnswer ?? {},
+    ])
+  const appliedSigRef = useRef(answerFieldsSig(initialData))
   useEffect(() => {
-    if (!reviewMode) return
+    const incoming = answerFieldsSig(initialData)
+    if (!reviewMode) {
+      const current = answerFieldsSig({ selected, textAnswer, numberAnswer, rangeAnswer, matchAnswer })
+      if (current !== appliedSigRef.current || incoming === current) return
+      // Re-seed the autosave baseline from the adopted answer instead of
+      // saving it straight back (see the mount branch of the autosave effect).
+      mountedRef.current = false
+    }
+    appliedSigRef.current = incoming
     setSelected(initialData?.selected ?? [])
     setTextAnswer(initialData?.textAnswer ?? '')
     setNumberAnswer(initialData?.numberAnswer ?? minValue)
@@ -576,6 +597,20 @@ function QuestionInner({
   const mountedRef = useRef(false)
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  // "Saving…" indicator. `saveState` covers the debounce window and the local
+  // IndexedDB write; 'queued' then waits for the sync engine to drain. The
+  // engine status is global, so a queued save shows "Saving…" until *all*
+  // pending items are pushed (not just this question's) — slightly
+  // pessimistic, never claims "Saved" too early. Offline: stays queued and
+  // shows "Saved on this device" instead of spinning forever.
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'queued'>('idle')
+  const syncStatus = useOptionalSyncStatus()
+  const syncBusy = !!syncStatus && (syncStatus.pending > 0 || syncStatus.syncing)
+  const online = syncStatus?.online ?? true
+  useEffect(() => {
+    if (saveState === 'queued' && !syncBusy && online) setSaveState('idle')
+  }, [saveState, syncBusy, online])
+
   const commitAutosave = () => {
     // Match: removing the last connection must persist too, or the old
     // connections come back on reload. Saved as an unsubmitted empty answer.
@@ -583,10 +618,17 @@ function QuestionInner({
     if (reviewMode || locked || (isEmptyAnswer && !clearedMatch)) return
     const data = buildQuizData(!clearedMatch)
     const sig = JSON.stringify(data)
-    if (sig === lastSavedSigRef.current) return
+    if (sig === lastSavedSigRef.current) {
+      setSaveState(prev => (prev === 'saving' ? 'idle' : prev))
+      return
+    }
     lastSavedSigRef.current = sig
     if (!isSubmitted && !clearedMatch) setIsSubmitted(true)
-    void updateData(data, { immediate: true })
+    setSaveState('saving')
+    updateData(data, { immediate: true }).then(
+      () => setSaveState('queued'),
+      () => setSaveState('idle'),
+    )
     // Snapshot text answers (exam pages only) so the teacher gets an answer
     // history. Deduped by the signature check above. Survey passes no callback.
     if (type === 'text' && isExamPage) onAutosaveCheckpoint?.(data)
@@ -603,6 +645,7 @@ function QuestionInner({
       return
     }
     const delay = type === 'text' ? AUTOSAVE_TEXT_MS : AUTOSAVE_DISCRETE_MS
+    if (isSubmitted && !reviewMode && !stageLocked) setSaveState('saving')
     const t = setTimeout(commitAutosave, delay)
     autosaveTimerRef.current = t
     return () => clearTimeout(t)
@@ -618,9 +661,20 @@ function QuestionInner({
   // but say it was overridden instead of showing its stale points; the grade
   // badge underneath shows the teacher's points.
   const autoCheckOverridden = mode === 'review' && gradeReview?.overridden === true
+  // With an override, the card's colour and Correct/Partially/Incorrect label
+  // follow the teacher's points (0 = incorrect, full = correct, else partial),
+  // not the stale auto-check result. null = no override, use the auto-check.
+  const overrideRatio =
+    autoCheckOverridden && gradeReview
+      ? (gradeReview.max > 0 ? gradeReview.earned / gradeReview.max : 0)
+      : null
   // "Partially correct" only when the shown percentage is above 0 — a result
   // that rounds to 0% reads "Incorrect".
-  const textPartial = textResult != null && Math.round(textResult.ratio * 100) > 0
+  const textExact = overrideRatio != null ? overrideRatio >= 1 : !!textResult?.exact
+  const textPartial = overrideRatio != null
+    ? overrideRatio > 0 && overrideRatio < 1
+    : textResult != null && Math.round(textResult.ratio * 100) > 0
+  const sliderVerdict = overrideRatio ?? sliderRatio ?? 0
 
   // The author's target, formatted for the reveal line in the slider panel.
   const sliderTarget: string | null = !sliderCheck
@@ -720,32 +774,30 @@ function QuestionInner({
       <div
         className={cn(
           'rounded-lg border p-3 text-sm',
-          autoCheckOverridden
-            ? 'border-border bg-muted/40'
-            : sliderRatio >= 1
+          sliderVerdict >= 1
             ? 'border-green-500/40 bg-green-500/10'
-            : sliderRatio > 0
+            : sliderVerdict > 0
               ? 'border-amber-500/40 bg-amber-500/10'
               : 'border-red-500/40 bg-red-500/10'
         )}
       >
         <div className="flex items-center gap-1.5 font-medium">
-          {sliderRatio >= 1 ? (
+          {sliderVerdict >= 1 ? (
             <>
               <Check className="w-4 h-4 text-green-500" />
               <span className="text-green-600 dark:text-green-400">Correct</span>
             </>
           ) : (
             <>
-              <X className={cn('w-4 h-4', sliderRatio > 0 ? 'text-amber-500' : 'text-red-500')} />
+              <X className={cn('w-4 h-4', sliderVerdict > 0 ? 'text-amber-500' : 'text-red-500')} />
               <span
                 className={
-                  sliderRatio > 0
+                  sliderVerdict > 0
                     ? 'text-amber-600 dark:text-amber-400'
                     : 'text-red-600 dark:text-red-400'
                 }
               >
-                {sliderRatio > 0 ? 'Partially correct' : 'Incorrect'}
+                {sliderVerdict > 0 ? 'Partially correct' : 'Incorrect'}
               </span>
             </>
           )}
@@ -951,17 +1003,15 @@ function QuestionInner({
             <div
               className={cn(
                 'rounded-lg border p-3 text-sm',
-                autoCheckOverridden
-                  ? 'border-border bg-muted/40'
-                  : textResult.exact
-                    ? 'border-green-500/40 bg-green-500/10'
-                    : textPartial
-                      ? 'border-amber-500/40 bg-amber-500/10'
-                      : 'border-red-500/40 bg-red-500/10'
+                textExact
+                  ? 'border-green-500/40 bg-green-500/10'
+                  : textPartial
+                    ? 'border-amber-500/40 bg-amber-500/10'
+                    : 'border-red-500/40 bg-red-500/10'
               )}
             >
               <div className="flex items-center gap-1.5 font-medium">
-                {textResult.exact ? (
+                {textExact ? (
                   <>
                     <Check className="w-4 h-4 text-green-500" />
                     <span className="text-green-600 dark:text-green-400">Correct</span>
@@ -1191,11 +1241,9 @@ function QuestionInner({
             <div
               className={cn(
                 'flex items-center gap-1.5 rounded-lg border p-3 text-sm font-medium',
-                autoCheckOverridden
-                  ? 'border-border bg-muted/40'
-                  : matchRes.ratio >= 1
-                    ? 'border-green-500/40 bg-green-500/10 text-green-600 dark:text-green-400'
-                    : matchRes.correct > 0
+                (overrideRatio ?? matchRes.ratio) >= 1
+                  ? 'border-green-500/40 bg-green-500/10 text-green-600 dark:text-green-400'
+                  : (overrideRatio != null ? overrideRatio > 0 : matchRes.correct > 0)
                       ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400'
                       : 'border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400'
               )}
@@ -1256,9 +1304,23 @@ function QuestionInner({
           affordance there), and until the first non-empty answer. */}
       {isSubmitted && !checkMode && !reviewMode && !stageLocked && !surveyMode && (
         <div className={cn('flex items-center justify-end pt-2', printInvisible)}>
-          <div className="text-sm text-muted-foreground flex items-center gap-1.5">
-            <Check className="w-4 h-4 text-green-500" />
-            <span>Saved</span>
+          <div className="text-sm text-muted-foreground flex items-center gap-1.5" aria-live="polite">
+            {saveState === 'saving' || (saveState === 'queued' && online) ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Saving…</span>
+              </>
+            ) : saveState === 'queued' ? (
+              <>
+                <Check className="w-4 h-4 text-amber-500" />
+                <span>Saved on this device</span>
+              </>
+            ) : (
+              <>
+                <Check className="w-4 h-4 text-green-500" />
+                <span>Saved</span>
+              </>
+            )}
           </div>
         </div>
       )}

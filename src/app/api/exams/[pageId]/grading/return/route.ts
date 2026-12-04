@@ -1,7 +1,7 @@
 /**
  * Return scored exams to students. Appends an append-only `return` event (with the
  * frozen score-payload) to the exam log and notifies the student via SSE so their
- * My Exams view updates. Teacher-only.
+ * My Assessments view updates. Teacher-only.
  *
  * POST /api/exams/[pageId]/grading/return
  * body: { studentId }              → return one student

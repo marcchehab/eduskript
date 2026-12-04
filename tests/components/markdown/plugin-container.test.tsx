@@ -9,6 +9,7 @@ vi.mock('next-auth/react', () => ({
   useSession: () => ({ data: { user: { accountType: session.accountType } } }),
 }))
 vi.mock('@/lib/userdata/hooks', () => ({ useUserData: () => ({ data: null, updateData: vi.fn() }) }))
+vi.mock('@/lib/userdata', () => ({ useSyncedUserData: () => ({ data: null, updateData: vi.fn(), isLoading: false, isSynced: true }) }))
 vi.mock('@/contexts/current-site-context', () => ({ useCurrentSite: () => ({ siteId: 's1' }) }))
 vi.mock('@/hooks/use-realtime-events', () => ({ useRealtimeEvents: () => {} }))
 

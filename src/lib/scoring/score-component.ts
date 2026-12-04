@@ -2,8 +2,10 @@
  * Per-component scoring: resolve the effective points for one gradable component
  * from its list of score sources (ComponentScore rows). Pure — no DB.
  *
- * Each source is one verdict: check (asserts re-run on the teacher's device),
- * ai (rubric applied by an LLM), override (teacher's manual points), or a future
+ * Each source is one verdict: check (asserts / answer key / SQL solution
+ * re-run on the teacher's device), plugin (score a plugin reported from the
+ * student's browser, copied over by the teacher's device — untrusted), ai
+ * (rubric applied by an LLM), override (teacher's manual points), or a future
  * source. The effective points are the highest-`priority` source with a non-null
  * `earned`; feedback is resolved independently, also by highest priority. Ties
  * (equal priority) break to the most recently updated row.
@@ -17,13 +19,14 @@
  * grade key. Related: [[grade-formula]], [[aggregate]].
  */
 
-export type GradableKind = 'quiz' | 'python'
+export type { GradableKind } from './components'
 
 /** Seeded priority per source. Higher wins. Stored per ComponentScore row so a
  *  future source can slot anywhere and a teacher action can re-rank without a
  *  migration; this map is the default used when writing a fresh row. */
 export const SCORE_PRIORITY: Record<string, number> = {
   check: 10,
+  plugin: 10,
   ai: 20,
   override: 100,
 }
@@ -56,7 +59,8 @@ export interface ComponentScore {
   overridden: boolean
   /** Which source won the points (null = nothing scored yet). */
   effectiveSource: string | null
-  /** The check-source points (the "auto" score), for an "auto: 1.5" display. */
+  /** The check- or plugin-source points (the "auto" score), for an "auto: 1.5"
+   *  display. A component has one of the two, never both. */
   autoEarned: number
   /** The ai-source points, if an AI score exists (for an "AI: 1.5" display). */
   aiEarned: number | null
@@ -93,7 +97,7 @@ export function scoreComponent(input: ComponentScoreInput): ComponentScore {
   const fallbackMax = sources.filter((s) => s.max != null).sort(byPriority)[0]?.max ?? null
   const max = overrideMax ?? input.declaredMax ?? fallbackMax ?? 1
 
-  const autoEarned = sources.find((s) => s.source === 'check')?.earned ?? 0
+  const autoEarned = sources.find((s) => s.source === 'check' || s.source === 'plugin')?.earned ?? 0
   const aiEarned = sources.find((s) => s.source === 'ai')?.earned ?? null
 
   return {

@@ -202,6 +202,12 @@ export function useSyncStatus(): SyncStatus {
   return syncStatus
 }
 
+/** Like useSyncStatus, but null outside a UserDataProvider (e.g. isolated
+ *  component tests) instead of throwing. */
+export function useOptionalSyncStatus(): SyncStatus | null {
+  return useContext(UserDataContext)?.syncStatus ?? null
+}
+
 /**
  * Options for useSyncedUserData hook
  */

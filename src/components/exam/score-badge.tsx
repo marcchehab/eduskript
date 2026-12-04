@@ -169,9 +169,13 @@ export function ScoreBadge({ componentId }: { componentId: string }) {
   }
   // Out-of-range values are never saved; the field shows a hint instead.
   const outOfRange = draft !== '' && !isPointsInRange(Number(draft), review.max)
-  // What clearing the override falls back to: AI score if present, else check.
+  // What clearing the override falls back to: AI score if present, else check
+  // (or the plugin's reported score — autoEarned covers both).
   const underlying = review.aiEarned ?? review.autoEarned
-  const underlyingLabel = review.aiEarned != null ? 'AI' : 'auto'
+  const pluginReported = review.sources?.some((s) => s.source === 'plugin') ?? false
+  const autoLabel = pluginReported ? 'plugin' : 'check'
+  const underlyingLabel = review.aiEarned != null ? 'AI' : pluginReported ? 'reported by plugin' : 'auto'
+  const sourceLabel = review.effectiveSource === 'plugin' ? 'reported by plugin' : review.effectiveSource ?? 'auto'
   return (
     <div className="mt-2 flex items-start gap-2">
       {/* Fixed width so the feedback box doesn't shift as the points value /
@@ -201,7 +205,7 @@ export function ScoreBadge({ componentId }: { componentId: string }) {
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
           ) : (
-            <span className="ml-auto text-xs text-muted-foreground">{review.effectiveSource ?? 'auto'}</span>
+            <span className="ml-auto text-xs text-muted-foreground">{sourceLabel}</span>
           )}
         </div>
         {outOfRange && (
@@ -209,8 +213,8 @@ export function ScoreBadge({ componentId }: { componentId: string }) {
         )}
         {/* Per-source breakdown: the effective source is emphasised. */}
         <div className="flex items-center gap-2 px-0.5 text-[11px] text-muted-foreground tabular-nums">
-          <span className={review.effectiveSource === 'check' ? 'font-semibold text-foreground' : ''}>
-            check {fmt(review.autoEarned)}
+          <span className={review.effectiveSource === autoLabel ? 'font-semibold text-foreground' : ''}>
+            {autoLabel} {fmt(review.autoEarned)}
           </span>
           {review.aiEarned != null && (
             <span className={review.effectiveSource === 'ai' ? 'font-semibold text-foreground' : ''}>

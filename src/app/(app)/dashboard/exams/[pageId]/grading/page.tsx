@@ -26,10 +26,11 @@ import {
   type GradeConfigParams,
   type GradeFormula,
 } from '@/lib/scoring/grade-formula'
+import type { GradableKind } from '@/lib/scoring/components'
 
 interface Question {
   componentId: string
-  kind: 'quiz' | 'python'
+  kind: GradableKind
   questionType: string | null
   label: string | null
   maxPoints: number | null

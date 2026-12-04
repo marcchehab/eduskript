@@ -34,3 +34,13 @@ describe('ai-feedback tag pipeline', () => {
     expect(out).not.toContain('onclick')
   })
 })
+
+describe('assess tag pipeline', () => {
+  it('keeps the tag and the ai switch through sanitize', async () => {
+    const out = await html('<assess ai id="a1" prompt="p" points="3" />\n\nAfter.')
+    expect(out).toContain('<assess')
+    expect(out).toContain('id="a1"')
+    expect(out).toMatch(/\sai(=""|\s|>)/)
+    expect(out).toContain('After.')
+  })
+})

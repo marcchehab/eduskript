@@ -40,12 +40,12 @@ export default function MyExamFeedbackPage() {
 
   useEffect(() => {
     if (status !== 'authenticated') return
-    // Site scoping: the attempt's site comes from the My Exams list link.
+    // Site scoping: the attempt's site comes from the My Assessments list link.
     // Read from location (not useSearchParams) to avoid a Suspense boundary.
     const siteId = new URLSearchParams(window.location.search).get('siteId') ?? ''
     fetch(`/api/exams/${pageId}/my-grade?siteId=${encodeURIComponent(siteId)}`)
       .then(async (r) => {
-        if (r.status === 403) throw new Error('This exam hasn’t been returned yet.')
+        if (r.status === 403) throw new Error('This hasn’t been returned yet.')
         if (!r.ok) throw new Error('Could not load your feedback.')
         return r.json()
       })
@@ -116,7 +116,7 @@ export default function MyExamFeedbackPage() {
 function BackLink() {
   return (
     <Link href="/dashboard/my-exams" className="text-sm text-muted-foreground inline-flex items-center gap-1">
-      <ArrowLeft className="w-4 h-4" /> My Exams
+      <ArrowLeft className="w-4 h-4" /> My Assessments
     </Link>
   )
 }

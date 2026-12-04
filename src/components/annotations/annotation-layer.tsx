@@ -113,7 +113,8 @@ import { HeadingPositionsProvider } from '@/contexts/heading-positions-context'
 import { ZoomProvider } from '@/contexts/zoom-context'
 import { useTeacherBroadcast } from '@/hooks/use-teacher-broadcast'
 import { useDragPan } from '@/hooks/use-drag-pan'
-import { useStudentWork } from '@/hooks/use-student-work'
+import { useStudentWork, type StudentWorkData } from '@/hooks/use-student-work'
+import { useExamReview } from '@/contexts/exam-review-context'
 import { parseStrokes, type AnimatedStroke } from '@/hooks/use-stroke-animation'
 import { useSession } from 'next-auth/react'
 import { useCurrentSite } from '@/contexts/current-site-context'
@@ -774,12 +775,39 @@ export function AnnotationLayer({ pageId, content, children, publicAnnotations: 
 
   // Load the student's OWN annotations and snaps (their personal work, not teacher feedback TO them)
   // This allows teachers to see what the student has drawn on the page
-  const { data: studentWorkData, isLoading: studentWorkLoading } = useStudentWork({
+  // Grading an exam/assignment: the student's strokes, spacers and snaps are
+  // shown as frozen at hand-in (kind='handin' checkpoints), because the
+  // student can keep drawing on the page after hand-in/return. The teacher
+  // can switch to the current state when it differs (chip below).
+  const examReview = useExamReview()
+  const gradingHandin = isTeacher && examReview.active && examReview.mode === 'grade'
+  const { data: liveStudentWorkData, handin: studentHandin, isLoading: studentWorkLoading } = useStudentWork({
     classId: isTeacher && studentForFeedback ? selectedClass?.id ?? null : null,
     studentId: isTeacher && studentForFeedback ? studentForFeedback.id : null,
     pageId,
-    adapters: ['annotations', 'snaps']
+    adapters: ['annotations', 'snaps', 'spacers'],
+    handin: gradingHandin,
   })
+  const [showCurrentStudentWork, setShowCurrentStudentWork] = useState(false)
+  useEffect(() => { setShowCurrentStudentWork(false) }, [studentForFeedback?.id])
+  // Changed after hand-in: any of the three differs from its snapshot. JSON
+  // comparison (O(size)); a missing adapter on one side counts as empty.
+  // Could report "changed" for a re-save with identical strokes but other
+  // metadata (e.g. headingOffsets) — a false positive only shows the chip.
+  const studentWorkChangedAfterHandin = useMemo(() => {
+    if (!studentHandin) return false
+    return (['annotations', 'snaps', 'spacers'] as const).some(a =>
+      JSON.stringify(liveStudentWorkData?.[a]?.data ?? null) !== JSON.stringify(studentHandin[a]?.data ?? null))
+  }, [liveStudentWorkData, studentHandin])
+  const studentWorkData: StudentWorkData | null = useMemo(() => {
+    if (!studentHandin || showCurrentStudentWork) return liveStudentWorkData
+    const frozen: StudentWorkData = { ...(liveStudentWorkData ?? {}) }
+    for (const a of ['annotations', 'snaps', 'spacers'] as const) {
+      const h = studentHandin[a]
+      frozen[a] = h ? { data: h.data as never, updatedAt: h.createdAt } : undefined
+    }
+    return frozen
+  }, [liveStudentWorkData, studentHandin, showCurrentStudentWork])
 
   // Debug: log when studentWorkData changes
   useEffect(() => {
@@ -888,7 +916,17 @@ export function AnnotationLayer({ pageId, content, children, publicAnnotations: 
   const [showLayerBadges, setShowLayerBadges] = useState(false)
 
   // Spacer state
-  const [spacerPattern, setSpacerPattern] = useState<SpacerPattern>('blank')
+  // Pattern for NEW spacers = the paper the user picked last (toolbar or an
+  // existing spacer's pattern menu), remembered per browser in localStorage.
+  const [spacerPattern, setSpacerPatternState] = useState<SpacerPattern>(() => {
+    if (typeof window === 'undefined') return 'blank'
+    const saved = localStorage.getItem('spacer-last-pattern')
+    return saved === 'checkered' || saved === 'lines' || saved === 'dots' || saved === 'blank' ? saved : 'blank'
+  })
+  const setSpacerPattern = useCallback((pattern: SpacerPattern) => {
+    setSpacerPatternState(pattern)
+    try { localStorage.setItem('spacer-last-pattern', pattern) } catch { /* storage full/blocked: keep in memory */ }
+  }, [])
   const [spacerInsertIndex, setSpacerInsertIndex] = useState<number | null>(null) // Hover insertion indicator
   const [spacerDeleteAnnotations, setSpacerDeleteAnnotations] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
@@ -2028,12 +2066,26 @@ export function AnnotationLayer({ pageId, content, children, publicAnnotations: 
     return result
   }, [isStudent, teacherClassSpacers, teacherIndividualSpacerFeedback])
 
-  // All spacers to inject (own + broadcast)
+  // Teacher viewing a student (grading / student view): the student's own
+  // spacers. Their strokes inside a spacer are anchored to `spacer-<id>`, so
+  // without injecting the spacer the strokes land on top of the text below.
+  // Shown with the student-work layer, like the student's snaps.
+  const studentWorkSpacers: Spacer[] = useMemo(() => {
+    if (!isTeacher || !studentForFeedback || !isLayerVisible('student-work')) return []
+    const data = studentWorkData?.spacers?.data as { spacers?: Spacer[] } | null
+    return data?.spacers ?? []
+  }, [isTeacher, studentForFeedback, studentWorkData, isLayerVisible])
+
+  // All spacers to inject (own + broadcast + viewed student's)
   const allSpacersToInject: Spacer[] = useMemo(() => {
     // Dedupe by id (own spacers take precedence)
     const ids = new Set(spacers.map(s => s.id))
-    return [...spacers, ...broadcastSpacers.filter(s => !ids.has(s.id))]
-  }, [spacers, broadcastSpacers])
+    const out = [...spacers]
+    for (const s of [...broadcastSpacers, ...studentWorkSpacers]) {
+      if (!ids.has(s.id)) { ids.add(s.id); out.push(s) }
+    }
+    return out
+  }, [spacers, broadcastSpacers, studentWorkSpacers])
 
   // Helper: get the .markdown-content container (the actual parent of block elements)
   const getMarkdownContainer = useCallback(() => {
@@ -2199,11 +2251,12 @@ export function AnnotationLayer({ pageId, content, children, publicAnnotations: 
   spacersDataRef.current = spacersData
 
   const handleUpdateSpacer = useCallback((id: string, updates: Partial<Spacer>) => {
+    if (updates.pattern) setSpacerPattern(updates.pattern)
     const current = spacersDataRef.current?.spacers || []
     updateSpacersData({
       spacers: current.map(s => s.id === id ? { ...s, ...updates } : s)
     }, { immediate: true })
-  }, [updateSpacersData])
+  }, [updateSpacersData, setSpacerPattern])
 
   const handleRemoveSpacer = useCallback((id: string) => {
     // When a spacer is removed, every annotation anchored to `spacer-{id}` or
@@ -4332,6 +4385,27 @@ export function AnnotationLayer({ pageId, content, children, publicAnnotations: 
           onLastCreatedConsumed={() => setLastCreatedSpacerId(null)}
           onResizingChange={setSpacerResizing}
         />
+      )}
+
+      {/* Grading: which state of the student's strokes is shown. */}
+      {gradingHandin && studentForFeedback && studentHandin && (
+        <div className="print-hide fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-xs shadow-sm">
+          <span className="text-muted-foreground">
+            Student&apos;s strokes: {showCurrentStudentWork ? 'current' : 'as handed in'}
+          </span>
+          {studentWorkChangedAfterHandin && (
+            <>
+              <span className="text-amber-600 dark:text-amber-400">changed after hand-in</span>
+              <button
+                type="button"
+                className="font-medium underline underline-offset-2"
+                onClick={() => setShowCurrentStudentWork(v => !v)}
+              >
+                {showCurrentStudentWork ? 'Show as handed in' : 'Show current'}
+              </button>
+            </>
+          )}
+        </div>
       )}
 
       {/* Paste-to-snap: listens for paste events and shows crop UI */}

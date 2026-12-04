@@ -254,3 +254,68 @@ describe('linked <solution> blocks', () => {
     expect(linkedSolutions(page, 5)).toHaveLength(2)
   })
 })
+
+describe('<assess> tags', () => {
+  const page = [
+    '## A1', // 0
+    'Task one.', // 1
+    '<assess points="2" />', // 2
+    '## A2', // 3
+    'Task two.', // 4
+    '<assess ai points="3" prompt="Check it, ai is fine." />', // 5
+    '<solution hidden>', // 6
+    'x = 4', // 7
+    '</solution>', // 8
+    '## A3', // 9
+    '<ai-feedback id="fb" prompt="p" />', // 10
+    '<assess id="x" ai="false" />', // 11
+  ].join('\n')
+
+  it('counts assess and ai-feedback in one order, with the ai flag', () => {
+    const a = extractFeedbackContext(page, null, 0)!
+    expect(a.ai).toBe(false)
+    expect(a.componentId).toBe('ai-feedback-idx0')
+    expect(a.points).toBe(2)
+
+    const b = extractFeedbackContext(page, null, 1)!
+    expect(b.ai).toBe(true)
+    expect(b.componentId).toBe('ai-feedback-idx1')
+    expect(b.prompt).toBe('Check it, ai is fine.')
+    expect(b.solutions.map((s) => s.markdown)).toEqual(['x = 4'])
+
+    expect(extractFeedbackContext(page, 'fb')).toMatchObject({ ai: true, componentId: 'ai-feedback-fb' })
+    expect(extractFeedbackContext(page, 'x')).toMatchObject({ ai: false, componentId: 'ai-feedback-x' })
+  })
+
+  it('does not take "ai" inside an attribute value as the switch', async () => {
+    const { isAiTag } = await import('@/lib/ai/feedback-context')
+    expect(isAiTag('<assess prompt="be fair ai" />')).toBe(false)
+    expect(isAiTag('<assess ai/>')).toBe(true)
+    expect(isAiTag('<assess points="2" ai>')).toBe(true)
+  })
+
+  it('finds a component\'s solutions by componentId', async () => {
+    const { solutionsForComponent } = await import('@/lib/ai/feedback-context')
+    expect(solutionsForComponent(page, 'ai-feedback-idx1').map((s) => s.hidden)).toEqual([true])
+    expect(solutionsForComponent(page, 'ai-feedback-idx0')).toEqual([])
+    expect(solutionsForComponent(page, 'ai-feedback-nope')).toEqual([])
+  })
+
+  it('strips other assess tags from the section text', () => {
+    const md = '## A\nText\n<assess prompt="secret" />\nMore\n<assess ai />'
+    const ctx = extractFeedbackContext(md, null, 1)!
+    expect(ctx.sectionMarkdown).not.toContain('secret')
+    expect(ctx.sectionMarkdown).toContain('More')
+  })
+
+  it('names the h3 part the tag sits under, keeping the h2 text as context', () => {
+    const md = '## Aufgabe 1\nIntro\n### a)\nFirst\n<assess ai points="2" />\n### b)\nSecond\n```\n### not a heading\n```\n<assess ai points="2" />\n## Aufgabe 2\n<assess ai />'
+    const a = extractFeedbackContext(md, null, 0)!
+    const b = extractFeedbackContext(md, null, 1)!
+    expect(a.part).toBe('a)')
+    expect(b.part).toBe('b)')
+    expect(b.sectionMarkdown).toContain('Intro')
+    expect(b.sectionMarkdown).toContain('First')
+    expect(extractFeedbackContext(md, null, 2)!.part).toBeNull()
+  })
+})

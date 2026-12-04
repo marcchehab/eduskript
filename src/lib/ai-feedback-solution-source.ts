@@ -1,5 +1,5 @@
 /**
- * Read and rewrite the `solution` attribute of one `<ai-feedback>` tag in
+ * Read and rewrite the `solution` attribute of one `<ai-feedback>` / `<assess>` tag in
  * page source, for the editor's "Provide solution" gizmo.
  *
  * The rendered tag never carries `solution` (the sanitizer strips it so it
@@ -11,7 +11,7 @@
 import { fencedRanges } from '@/lib/markdown-fences'
 import { isSolutionImageFile } from '@/lib/ai/feedback-context'
 
-const TAG_RE = /<ai-feedback\b[^>]*>/gi
+const TAG_RE = /<(?:ai-feedback|assess)\b[^>]*>/gi
 const SOLUTION_RE = /\s+solution\s*=\s*"[^"]*"/i
 
 function findTag(content: string, line: number): { start: number; text: string } | null {
@@ -55,8 +55,9 @@ export function insertHiddenSolution(content: string, line: number, name: string
   if (!tag) return null
   let end = tag.start + tag.text.length
   if (!tag.text.endsWith('/>')) {
-    const close = content.slice(end).search(/<\/ai-feedback>/i)
-    if (close !== -1) end += close + '</ai-feedback>'.length
+    const closeTag = `</${tag.text.match(/^<([\w-]+)/)![1].toLowerCase()}>`
+    const close = content.slice(end).toLowerCase().indexOf(closeTag)
+    if (close !== -1) end += close + closeTag.length
   }
   const eol = content.indexOf('\n', end)
   const at = eol === -1 ? content.length : eol

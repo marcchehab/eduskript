@@ -5,7 +5,7 @@
  * After hand-in, the student's exam session is ended.
  *
  * Flow:
- * 1. Student clicks "Hand in & Quit"
+ * 1. Student clicks "Hand in"
  * 2. Frontend shows confirmation dialog
  * 3. POST to this endpoint to record submission
  * 4. Frontend navigates to /api/exams/end-session to clear cookie

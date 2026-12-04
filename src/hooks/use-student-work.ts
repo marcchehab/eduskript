@@ -36,10 +36,15 @@ interface UseStudentWorkOptions {
   studentId: string | null
   pageId: string
   adapters?: string[]
+  /** Also load the adapters as frozen at hand-in (exam pages). */
+  handin?: boolean
 }
 
 interface UseStudentWorkResult {
   data: StudentWorkData | null
+  /** The adapters as frozen at the current hand-in; null when not requested,
+   *  not handed in (or reopened), or not loaded yet. */
+  handin: Record<string, { data: unknown; createdAt: number }> | null
   isLoading: boolean
   error: string | null
   refetch: () => Promise<void>
@@ -52,11 +57,13 @@ export function useStudentWork({
   classId,
   studentId,
   pageId,
-  adapters
+  adapters,
+  handin: withHandin = false,
 }: UseStudentWorkOptions): UseStudentWorkResult {
   // Site scoping: the student's data on THIS site only (src/lib/site-access.ts).
   const { siteId } = useCurrentSite()
   const [data, setData] = useState<StudentWorkData | null>(null)
+  const [handin, setHandin] = useState<Record<string, { data: unknown; createdAt: number }> | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -70,12 +77,13 @@ export function useStudentWork({
   const fetchStudentWork = useCallback(async () => {
     if (!classId || !studentId || !pageId || !siteId) {
       setData(null)
+      setHandin(null)
       setIsLoading(false)
       return
     }
 
     // Create a unique key for this request
-    const fetchKey = `${siteId}:${classId}:${studentId}:${pageId}:${adaptersKey}`
+    const fetchKey = `${siteId}:${classId}:${studentId}:${pageId}:${adaptersKey}:${withHandin}`
 
     // Skip if we already fetched this exact data
     if (lastFetchKeyRef.current === fetchKey && data !== null) {
@@ -89,7 +97,8 @@ export function useStudentWork({
       const params = new URLSearchParams({
         pageId,
         siteId,
-        adapters: adaptersRef.current.join(',')
+        adapters: adaptersRef.current.join(','),
+        ...(withHandin ? { handin: '1' } : {}),
       })
 
       const response = await fetch(
@@ -103,19 +112,21 @@ export function useStudentWork({
 
       const result = await response.json()
       setData(result.data || null)
+      setHandin(result.handin || null)
       lastFetchKeyRef.current = fetchKey
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch student work')
       setData(null)
+      setHandin(null)
     } finally {
       setIsLoading(false)
     }
-  }, [classId, studentId, pageId, siteId, adaptersKey, data])
+  }, [classId, studentId, pageId, siteId, adaptersKey, withHandin, data])
 
   useEffect(() => {
     fetchStudentWork()
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchStudentWork has `data` in its deps, including it here would cause infinite refetch
-  }, [classId, studentId, pageId, siteId, adaptersKey])
+  }, [classId, studentId, pageId, siteId, adaptersKey, withHandin])
 
   // Subscribe to real-time student work updates via SSE
   // When the student we're viewing saves their work, automatically refetch
@@ -135,6 +146,7 @@ export function useStudentWork({
 
   return {
     data,
+    handin,
     isLoading,
     error,
     refetch: fetchStudentWork

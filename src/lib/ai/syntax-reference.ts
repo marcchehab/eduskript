@@ -616,20 +616,30 @@ New: [Atlas](https://atlas.eduskript.org) maps every public Eduskript site.
 
 **Attributes (all optional):** \`id\` — keys the viewer's dismiss state (default: hash of the text, so new wording re-shows it); \`dismissible\` — \`false\` removes the close button; \`color\` — background: a palette name (\`paper\` = page background, \`muted\` = muted UI surface, or \`yellow|green|blue|pink|orange|red|purple\` translucent tints; all theme-aware) or any CSS color (default orange); \`text\` — text/link color: a text palette name (\`text\` = the page's normal text color, or \`red|blue|green|orange|purple|…\`; all theme-aware) or any CSS color (default white). Dismissal is stored per browser in localStorage.`)
 
-  // AI feedback
-  sections.push(`## AI Feedback
+  // Assess (answer + AI feedback)
+  sections.push(`## Assess (section answers, AI feedback)
 
-A button students press to get AI feedback on what they drew or wrote by hand on the page (with the annotation pens) — e.g. a math derivation written next to an exercise. The strokes and images ABOVE the tag, back to the previous h1 or h2 heading, are rendered to an image and sent to a vision model together with that markdown and the teacher's prompt. Nothing below the tag is sent, so an example answer can sit right after it. Students can alternatively paste a screenshot (hover the dashed box, Ctrl+V) — useful when they marked up content like tables or diagrams. Self-closing, lowercase tag.
+\`<assess>\` marks the answer to the exercise in its h2 section: what students draw or write by hand on the page with the annotation pens (e.g. a derivation next to the exercise, lines on a diagram), or a photo/screenshot they attach. Place it after the exercise and the space students write in. Self-closing, lowercase tag. Three forms:
 
 \`\`\`html
-<ai-feedback prompt="Check each simplification step. Point out the first error, do not reveal the solution." />
-<ai-feedback id="fb-quadratics" label="Check my solution" prompt="..." />
+<assess points="4" />
+<assess ai prompt="Check each simplification step. Point out the first error, do not reveal the solution." />
+<assess points="4" ai prompt="..." />
 \`\`\`
 
-**Reference solution:** put it in a \`<solution>\` block next to the tag — the AI uses the \`<solution>\` blocks between the tag and the next \`<ai-feedback>\` or h1/h2; the first tag of an h2 section also gets those above it in that section. Text, math and images (\`<excali src>\`, \`![](file.png)\`) inside are all sent. A normal \`<solution>\` stays a collapsible box students can open, so the AI may reveal it; \`<solution hidden>\` is shown to no student (only the AI gets it) and the AI won't reveal it:
+- \`points="N"\` — the section is graded (assessment pages): the teacher sees the student's strokes on the page plus the attached image, the section's \`<solution>\` blocks and a score field. On hand-in the strokes of the section are saved as the answer.
+- \`ai\` — a button students press to get AI feedback: the strokes and images ABOVE the tag, back to the previous h1, h2 or h3 heading, are rendered to an image and sent to a vision model with the markdown from the previous h1/h2 down to the tag and the teacher's \`prompt\`. Nothing below the tag is sent, so an example answer can sit right after it. Students can also paste a screenshot (hover the dashed box, Ctrl+V) or take a picture.
+- \`points\` + \`ai\` — the AI also suggests points; the teacher accepts or overrides them when grading.
+- Without \`ai\` there is no AI button; students can still attach a photo or screenshot.
+
+Sub-parts: give each part an h3 (\`### a)\`, \`### b)\`) and its own \`<assess>\`; each tag's answer is the strokes since the previous h1/h2/h3, so parts don't overlap. Point totals in grading are per h2.
+
+\`<ai-feedback …>\` is an alias of \`<assess ai …>\` and keeps working.
+
+**Reference solution:** put it in a \`<solution>\` block next to the tag (the solution itself takes no \`points\`) — the tag uses the \`<solution>\` blocks between it and the next \`<assess>\` or h1/h2; the first tag of an h2 section also gets those above it in that section. Text, math and images (\`<excali src>\`, \`![](file.png)\`) inside are all sent to the AI and shown to the teacher when grading. A normal \`<solution>\` stays a collapsible box students can open, so the AI may reveal it; \`<solution hidden>\` is shown to no student (only the AI and the grading teacher get it) and the AI won't reveal it:
 
 \`\`\`markdown
-<ai-feedback prompt="Check the forces." />
+<assess ai prompt="Check the forces." />
 
 <solution hidden>
 
@@ -638,7 +648,7 @@ A button students press to get AI feedback on what they drew or wrote by hand on
 </solution>
 \`\`\`
 
-**Attributes:** \`prompt\` — teacher instructions for the AI (not shown to students); \`solution\` — legacy: a hidden reference drawing/image name; prefer a \`<solution hidden>\` block; \`id\` — optional stable identifier (components map to their prompt by position automatically, even with several per page); \`label\` — button text (default "Get AI feedback"). Place the tag after the exercise and the space students write in; with several tags under one h2, each sees everything above it (other tags' prompts excluded). Works for logged-out visitors too; requests are rate-limited per user or IP.`)
+**Attributes:** \`points\` — max points, makes the section gradable; \`ai\` — AI feedback button; \`prompt\` — teacher instructions for the AI (not shown to students); \`solution\` — legacy: a hidden reference drawing/image name; prefer a \`<solution hidden>\` block; \`id\` — optional stable identifier (tags map to their prompt and stored answer by position automatically, even with several per page; set an id if you will insert tags above it after students have started); \`label\` — AI button text (default "Get AI feedback"). With several tags under one h2, each sees everything above it (other tags' prompts excluded). AI feedback works for logged-out visitors too; requests are rate-limited per user or IP.`)
 
   // Ping terminal
   sections.push(`## Ping Terminal
@@ -782,7 +792,9 @@ All attributes are lowercase string values (not JSX expressions). Self-closing f
 
 \`<leaderboard>\` is self-closing and may stand anywhere; \`source\` matches \`share\`. Only logged-in class members see it and appear in it; students are shown by nickname.
 
-**Collecting a whole page:** every \`<leaderboard source="kapitel-3" />\` also adds the points of every component on the page that declares points, without \`share\` on each: \`<question points="2">\`, \`python-check points="10"\`, \`\`\`\`sql editor solution="..." points="5"\`\`\`\` (all or nothing), \`<ai-feedback points="5">\` (the model's estimate), and plugins calling \`plugin.publish({ score })\`. The best result per component counts. The same \`source\` on several pages collects across them. Exam pages are not collected.`)
+**Collecting a whole page:** every \`<leaderboard source="kapitel-3" />\` also adds the points of every component on the page that declares points, without \`share\` on each: \`<question points="2">\`, \`python-check points="10"\`, \`\`\`\`sql editor solution="..." points="5"\`\`\`\` (all or nothing), \`<assess points="5" ai>\` / \`<ai-feedback points="5">\` (the model's estimate), and plugins calling \`plugin.publish({ score })\`. The best result per component counts. The same \`source\` on several pages collects across them. Exam pages are not collected.
+
+**Grading on assessment pages:** \`points="N"\` on a plugin makes it a graded component: the score it reports with \`plugin.publish({ score })\` (capped to 0..N; best one, or the latest with \`keep="last"\`) appears in grading as "reported by plugin", and the teacher can override it. Give the plugin an \`id\` so the score stays attached when \`src\` changes. Gradable on an assessment page: \`<question id points>\`, \`python-check for points\`, \`\`\`\`sql editor id solution points\`\`\`\`, \`<plugin id points>\`, \`<assess points>\` (see Assess).`)
 
   // Tabs
   sections.push(`## Tabs
@@ -967,6 +979,7 @@ export function getCondensedSyntaxReference(): string {
   - Correct: \`<plugin src="eduadmin/mod-calc" />\`, \`<question id="q1" type="single">\`
   - Wrong: \`<Question initialCount={7}>\` (PascalCase, JSX) — doesn't error, silently lowercases to \`<question initialcount="{7}">\`, so the attribute is just lost
   - Plugin results: \`share="class"\` or a list name on \`<plugin>\` shares \`plugin.publish()\` values; \`<leaderboard source="class" value="score" limit="10" />\` shows them; it also adds all components with \`points\` on the page
+  - Assessment grading: \`<plugin id="x" points="4" />\` counts the score the plugin reports via \`publish({ score })\` (teacher can override); SQL editors grade with \`id\` + \`solution\` + \`points\`; \`<assess points="4" />\` after an h2 exercise grades the section's pen strokes / attached photo by hand (\`ai\` adds AI feedback + suggested points)
 
 **Callouts:** \`> [!type] Title on same line\` - CRITICAL: title MUST be on same line as [!type]
   - Types: ${baseTypes.join(', ')}
@@ -1029,7 +1042,7 @@ export function getCondensedSyntaxReference(): string {
 
 **Slide presentations:** any page can be presented full-screen as slides, split from the markdown itself (same source reads as a page OR a deck). A new slide starts at each \`#\`/\`##\` heading, each \`---\` (also a horizontal rule on the page), or \`---/\` (invisible break — splits slides, draws no rule). A \`---x\` line drops the following content from the deck until the next break/heading (still shown on the page) — for background prose you don't want projected. Markers go on their own line outside code blocks; empty slides are dropped; exam pages aren't presentable.
 
-**Solutions:** \`<solution title="Aufgabe 3">markdown</solution>\` is a collapsed solution box (no \`> \` prefixes needed, math and code work inside). Hidden for students on exam pages. \`<solution hidden>\` is never shown to students, only sent to a neighbouring \`<ai-feedback>\` as its reference solution (not printed). \`<solution teacher>\` is a solution box only the page's authors see (badge "Teachers only"; stripped server-side for students and anonymous viewers; a hidden reference for \`<ai-feedback>\`). Prefer it over \`> [!solution]-\` callouts; both move to the end in the print view. Students get a "Done" checkbox on each \`<solution>\` (ticked automatically on first opening; teachers with a class selected see a done/opened/not-yet bar above it). Its state is keyed by position within the h2 section; \`id="..."\` pins it when solutions are reordered.
+**Solutions:** \`<solution title="Aufgabe 3">markdown</solution>\` is a collapsed solution box (no \`> \` prefixes needed, math and code work inside). Hidden for students on exam pages. \`<solution hidden>\` is never shown to students, only sent to a neighbouring \`<assess ai>\` / \`<ai-feedback>\` as its reference solution and shown to the grading teacher (not printed). \`<solution teacher>\` is a solution box only the page's authors see (badge "Teachers only"; stripped server-side for students and anonymous viewers; a hidden reference for \`<assess>\`). Prefer it over \`> [!solution]-\` callouts; both move to the end in the print view. Students get a "Done" checkbox on each \`<solution>\` (ticked automatically on first opening; teachers with a class selected see a done/opened/not-yet bar above it). Its state is keyed by position within the h2 section; \`id="..."\` pins it when solutions are reordered.
 
 **Printing (A4 print view, Print button on every page):** \`<pagebreak />\` starts a new printed page (invisible online). \`<spacer … print-height="6cm" />\` gives a writing area a different height on paper. Images and drawings take a print-only width: \`![](a.png){print-width=50%}\`, \`<img src="a.png" data-print-width="50%" />\`, \`<excali src="d" print-width="50%" />\` (editors can also drag it in the print preview). \`<blank width="6cm" />\` is an inline fill-in line (default 4cm). With \`label\` it is a form field; several in one paragraph form one row whose lines shrink instead of wrapping: \`<blank label="Name:" width="6cm" /> <blank label="Klasse:" width="2cm" /> <blank label="Datum:" width="3cm" />\`. \`<blank answer="$q_1$" />\` adds the answer (markdown/math): students get an empty line, authors see it written into the line in pen colour; works in table cells (no auto-checking). \`<onlyfor print>…</onlyfor>\` shows content only on paper, \`<onlyfor screen>…</onlyfor>\` only online. Videos, plugins and simulations print as a QR code to the page; quiz answer keys and solutions are listed at the end when they would be visible online. Authors can tick "Teacher copy" in the print bar: all solutions (teacher ones too) print right below their task, blanks are filled in, and the page is marked "Teacher copy"/"Lehrpersonen-Exemplar".
 
@@ -1063,7 +1076,7 @@ export function getCondensedSyntaxReference(): string {
 
 **Banner:** \`<banner [id="..."] [dismissible="false"] [color="orange|muted|paper|#hex"] [text="text|red|#hex"]>inline markdown</banner>\` on its own lines, first on the page — sticky announcement bar at the top edge; viewers can dismiss it (remembered per browser, keyed by id or text).
 
-**AI feedback:** \`<ai-feedback prompt="teacher instructions for the AI" [id="fb1"] [label="Check my solution"] />\` — reference solution = the \`<solution>\` blocks after the tag up to the next tag or h1/h2 (the first tag of an h2 also gets those above it); \`<solution hidden>\` = AI only, not revealed; visible \`<solution>\` = the AI may reveal it. Button for students: sends their pen strokes above the tag back to the previous h1/h2 (rendered to an image) + that markdown; nothing below the tag to a vision model for feedback; pasting a screenshot (hover box, Ctrl+V) works as alternative input. Several tags per page map to their prompts by position (\`id\` optional); no login required.
+**Assess / AI feedback:** \`<assess [points="4"] [ai] [prompt="teacher instructions for the AI"] [id="a1"] [label="Check my solution"] />\` after an h2 exercise = the section's answer (pen strokes in the section, or an attached photo/screenshot). \`points\` = graded by the teacher (answer saved on hand-in; teacher sees strokes, image, the section's \`<solution>\` and a score field). \`ai\` = button that sends the pen strokes above the tag back to the previous h1/h2 (rendered to an image) + that markdown, nothing below the tag, to a vision model for feedback; pasting a screenshot (hover box, Ctrl+V) or a photo works too; with \`points\` the AI also suggests points. Without \`ai\`: no AI button, photo/screenshot attach only. \`<ai-feedback …>\` = alias of \`<assess ai …>\`. Reference solution = the \`<solution>\` blocks after the tag up to the next tag or h1/h2 (the first tag of an h2 also gets those above it); \`<solution hidden>\` = AI + grading teacher only, not revealed; visible \`<solution>\` = the AI may reveal it. Several tags per page map by position (\`id\` optional); AI feedback needs no login.
 
 **Ping:** \`<ping [host="wairualodge.co.nz"] [count="4"] [os="linux|macos|windows"] />\` — interactive terminal; students type \`ping [-c N] host\`. Server-side TCP connect (not ICMP; works where school wifi blocks ICMP). RTT/IP/loss are real; \`host\` auto-runs a demo; requires login; private addresses blocked; top-right button switches OS style.
 

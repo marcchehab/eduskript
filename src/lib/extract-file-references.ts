@@ -88,7 +88,7 @@ export function extractReferencedFilenames(source: string): string[] {
   // 4. AI feedback reference solutions: <ai-feedback solution="name">
   // Only the file the loader reads (light SVG for excalidraw) — the solution
   // is never rendered, so the dark variant isn't needed.
-  const solutionRegex = /<ai-feedback\b[^>]*?\bsolution="([^"]+)"/gi
+  const solutionRegex = /<(?:ai-feedback|assess)\b[^>]*?\bsolution="([^"]+)"/gi
   for (const match of content.matchAll(solutionRegex)) {
     filenames.add(solutionFilename(match[1]))
   }

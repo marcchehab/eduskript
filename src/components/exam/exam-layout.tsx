@@ -6,7 +6,7 @@
  *
  * Features:
  * - No sidebar navigation (lockdown mode)
- * - Hand in & Quit button always visible
+ * - Hand in button always visible
  * - Student name/email in header
  * - Font size and theme controls retained
  */

@@ -13,6 +13,7 @@ import { db } from '@/lib/userdata/schema'
 import { userDataService } from '@/lib/userdata/userDataService'
 import { syncEngine } from '@/lib/userdata/sync-engine'
 import { UserDataProvider, useSyncedUserData } from '@/lib/userdata/provider'
+import { useUserData } from '@/lib/userdata/hooks'
 import type { StickyNotesData } from '@/lib/userdata/adapters'
 
 /**
@@ -77,5 +78,24 @@ describe('useSyncedUserData remote delivery after a local edit', () => {
       userDataService.notifyRemoteChange('u1', 'site-a', 'page-1', 'sticky-notes', '', '', { notes: [note('server')] })
     })
     await waitFor(() => expect(ids(result.current.data)).toEqual(['server']))
+  })
+})
+
+// useUserData (code editor, html editor, plugins) read IndexedDB once. In a
+// fresh browser — new device, or the store wiped at hand-in — that read finds
+// nothing, and the server row the sync engine writes a moment later stayed
+// invisible until a reload (returned exam showed the starter code).
+describe('useUserData remote delivery in a fresh browser', () => {
+  it('hands out the server row delivered after the empty local read', async () => {
+    const { result } = renderHook(
+      () => useUserData<{ code: string }>('page-1', 'code-editor-a', null),
+      { wrapper },
+    )
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.data).toBeNull()
+    act(() => {
+      userDataService.notifyRemoteChange('u1', 'site-a', 'page-1', 'code-editor-a', '', '', { code: 'print(42)' })
+    })
+    await waitFor(() => expect(result.current.data).toEqual({ code: 'print(42)' }))
   })
 })

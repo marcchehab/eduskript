@@ -3,9 +3,14 @@
  * AI scoring (and rubric generation). Server-side; teacher-of-student auth is the
  * caller's responsibility.
  *
- * - python: the SUBMITTED code — the handin checkpoint of the linked editor
- *   (`code-editor-<id>`), falling back to the latest live UserData. Mirrors the
- *   read in api/exams/[pageId]/check-inputs.
+ * - python / sql: the SUBMITTED code — the handin checkpoint of the linked
+ *   editor (`code-editor-<id>`), falling back to the latest live UserData.
+ *   Mirrors the read in api/exams/[pageId]/check-inputs.
+ * - plugin: "Reported score: N" from the plugin-score record.
+ * - assess: always empty. The answer is an image (strokes/photo), which this
+ *   text-only rubric scorer can't read, so teacher-side AI scoring skips it;
+ *   the AI suggestion for `<assess points ai>` comes from the student's own
+ *   feedback request (api/ai/feedback).
  * - quiz text: the free-text answer (QuizData.textAnswer).
  * - quiz match: "1: <row label> → <chosen target>; 2: …" (labels from the page
  *   markdown via GradableComponent.matchRows).
@@ -55,6 +60,11 @@ function quizText(raw: unknown, component?: GradableComponent): string {
   return ''
 }
 
+function pluginText(raw: unknown): string {
+  const score = (raw as { score?: unknown } | null)?.score
+  return typeof score === 'number' ? `Reported score: ${score}` : ''
+}
+
 /**
  * Site scoping: `studentSites` maps each student to the site whose answers
  * count (src/lib/scoring/site-scope.ts); rows of other sites are ignored.
@@ -72,8 +82,8 @@ export async function readComponentSubmissions(
   const put = (studentId: string, text: string) =>
     result.set(studentId, { studentId, text, empty: text.trim() === '' })
 
-  if (component.kind === 'python') {
-    const editorId = 'code-editor-' + component.componentId.replace(/^python-check-/, '')
+  if (component.kind === 'python' || component.kind === 'sql') {
+    const editorId = 'code-editor-' + component.componentId.replace(/^(python-check|sql)-/, '')
     const [checkpoints, liveRows] = await Promise.all([
       prisma.userDataCheckpoint.findMany({
         where: { userId: { in: studentIds }, pageId, componentId: editorId, kind: 'handin', siteId: { in: siteIds } },
@@ -95,12 +105,20 @@ export async function readComponentSubmissions(
     return result
   }
 
-  // quiz: answers live under adapter === componentId
+  if (component.kind === 'assess') {
+    for (const sid of studentIds) put(sid, '')
+    return result
+  }
+
+  // quiz / plugin: answers live under adapter === componentId
   const rows = await prisma.userData.findMany({
     where: { userId: { in: studentIds }, itemId: pageId, adapter: component.componentId, targetType: null, siteId: { in: siteIds } },
     select: { userId: true, siteId: true, data: true },
   })
   const byStudent = new Map(rows.filter((r) => mine(r.userId, r.siteId)).map((r) => [r.userId, r.data]))
-  for (const sid of studentIds) put(sid, quizText(byStudent.get(sid) ?? null, component))
+  for (const sid of studentIds) {
+    const raw = byStudent.get(sid) ?? null
+    put(sid, component.kind === 'plugin' ? pluginText(raw) : quizText(raw, component))
+  }
   return result
 }

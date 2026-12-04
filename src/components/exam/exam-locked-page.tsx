@@ -34,17 +34,17 @@ export function ExamLockedPage({
           </div>
         </div>
 
-        <h1 className="text-2xl font-bold mb-2">Exam Locked</h1>
+        <h1 className="text-2xl font-bold mb-2">Not open yet</h1>
 
         <p className="text-muted-foreground mb-6">
-          <span className="font-medium text-foreground">{pageTitle}</span> is an exam page
-          that has not been unlocked for you yet.
+          <span className="font-medium text-foreground">{pageTitle}</span> has not been
+          unlocked for you yet.
         </p>
 
         {!isLoggedIn ? (
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              Please sign in to check if you have access to this exam.
+              Please sign in to check if you have access to it.
             </p>
             <Button asChild>
               <Link href={loginUrl}>Sign In</Link>
@@ -54,7 +54,7 @@ export function ExamLockedPage({
         ) : (
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              Your teacher ({teacherName}) has not yet unlocked this exam for your class.
+              Your teacher ({teacherName}) has not yet unlocked it for your class.
               Please wait for your teacher to unlock it, or contact them if you believe
               this is an error.
             </p>

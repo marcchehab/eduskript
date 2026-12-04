@@ -14,7 +14,30 @@ export interface ExamSettings {
   requireSEB: boolean
   unlockForAll?: boolean
   timeLimitMinutes?: number
+  /**
+   * Kind of the assessment (page type "exam"). An exam always requires Safe
+   * Exam Browser, an assignment never; grading, hand-in and routes are
+   * identical. Absent (pages created before the choice existed, or never
+   * configured) → derived from the legacy requireSEB flag, see assessmentKind.
+   */
+  kind?: AssessmentKind
   // Future: browserExamKey for full validation
+}
+
+export type AssessmentKind = 'assignment' | 'exam'
+
+/** Kind of an assessment page. Without an explicit kind, the legacy
+ *  requireSEB flag decides, so pages from before the choice keep their
+ *  behaviour: requireSEB=true → 'exam', otherwise → 'assignment'. */
+export function assessmentKind(settings: Partial<ExamSettings> | null | undefined): AssessmentKind {
+  if (settings?.kind === 'assignment' || settings?.kind === 'exam') return settings.kind
+  return settings?.requireSEB ? 'exam' : 'assignment'
+}
+
+/** Every exam requires Safe Exam Browser; an assignment never does. The stored
+ *  requireSEB flag only matters for pages without an explicit kind. */
+export function requiresSEB(settings: Partial<ExamSettings> | null | undefined): boolean {
+  return assessmentKind(settings) === 'exam'
 }
 
 /**

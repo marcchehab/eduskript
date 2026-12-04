@@ -154,12 +154,12 @@ export function EditModal({ type, item, onItemUpdated, onSaved, extraContent, on
                       }`}
                     >
                       {t === 'exam' ? <GraduationCap className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
-                      {t === 'exam' ? 'Exam' : 'Normal'}
+                      {t === 'exam' ? 'Assessment' : 'Normal'}
                     </button>
                   ))}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {formData.pageType === 'exam' ? 'Exam: students take it under exam rules.' : 'Normal: a regular page of the skript.'}
+                  {formData.pageType === 'exam' ? 'Assessment: students hand it in for scoring. Choose Assignment or Exam in the page editor.' : 'Normal: a regular page of the skript.'}
                 </p>
               </div>
             )}

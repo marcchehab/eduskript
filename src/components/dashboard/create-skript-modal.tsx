@@ -113,7 +113,8 @@ export function CreateSkriptModal({
                   onChange={(e) => setSelectedCollectionId(e.target.value)}
                   className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-2xs transition-colors placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring"
                 >
-                  <option value="">No collection (add to page directly)</option>
+                  {/* Nothing is placed on a site here; the teacher places the skript in the site builder afterwards. */}
+                  <option value="">No collection (place it via the Site Builder later)</option>
                   {collections.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.title}

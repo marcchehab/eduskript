@@ -1,7 +1,9 @@
 'use client'
 
 /**
- * Student "My Exams" — lists exams the student has handed in and their state.
+ * Student "My Assessments" (route stays /dashboard/my-exams) — lists
+ * assessments (assignments + exams) the student has handed in and their state,
+ * plus an "Open" section: assigned to their classes, lobby/open, not handed in.
  * A returned exam links to the feedback view. Refreshes live on the
  * `exam-returned` / `exam-taken-back` SSE events so a grade appears the moment the
  * teacher returns it and hides again if they take it back to correct it.
@@ -18,6 +20,8 @@ interface ExamRow {
   /** Site the exam was taken on (site scoping). */
   siteId: string | null
   title: string
+  /** Teacher's choice on the page (examSettings.kind). */
+  kind: 'assignment' | 'exam'
   submittedAt: string
   returnedAt: string | null
   status: 'submitted' | 'returned'
@@ -28,6 +32,16 @@ interface ExamRow {
   totalMax: number | null
 }
 
+interface OpenRow {
+  pageId: string
+  siteId: string
+  title: string
+  kind: 'assignment' | 'exam'
+  /** lobby = waiting room until the teacher opens it. */
+  state: 'lobby' | 'open'
+  examUrl: string
+}
+
 const fmtNum = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
 
 const fmtDate = (iso: string) =>
@@ -36,11 +50,15 @@ const fmtDate = (iso: string) =>
 export default function MyExamsPage() {
   const { status } = useSession()
   const [exams, setExams] = useState<ExamRow[] | null>(null)
+  const [open, setOpen] = useState<OpenRow[]>([])
 
   const load = useCallback(() => {
     fetch('/api/student/my-exams')
-      .then((r) => (r.ok ? r.json() : { exams: [] }))
-      .then((j) => setExams(j.exams ?? []))
+      .then((r) => (r.ok ? r.json() : { exams: [], open: [] }))
+      .then((j) => {
+        setExams(j.exams ?? [])
+        setOpen(j.open ?? [])
+      })
       .catch(() => setExams([]))
   }, [])
 
@@ -54,15 +72,40 @@ export default function MyExamsPage() {
     <div className="p-6 max-w-3xl mx-auto space-y-6">
       <div>
         <h1 className="text-2xl font-bold flex items-center gap-2">
-          <ClipboardCheck className="w-6 h-6" /> My Exams
+          <ClipboardCheck className="w-6 h-6" /> My Assessments
         </h1>
-        <p className="text-muted-foreground">Exams you’ve handed in. Returned exams show your feedback.</p>
+        <p className="text-muted-foreground">Assignments and exams you’ve handed in. Returned ones show your feedback.</p>
       </div>
+
+      {open.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-lg font-semibold">Open</h2>
+          <ul className="space-y-2">
+            {open.map((o) => (
+              <li key={`${o.pageId}:${o.siteId}`}>
+                <Link href={o.examUrl} className="block hover:opacity-90">
+                  <div className="flex items-center justify-between gap-4 rounded-lg border p-4 bg-card">
+                    <div>
+                      <div className="font-medium">{o.title}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {o.kind === 'assignment' ? 'Assignment' : 'Exam'} · {o.state === 'open' ? 'Open now' : 'Waiting for your teacher to start'}
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {open.length > 0 && <h2 className="text-lg font-semibold">Handed in</h2>}
 
       {exams === null ? (
         <p className="text-muted-foreground">Loading…</p>
       ) : exams.length === 0 ? (
-        <p className="text-muted-foreground">You haven’t handed in any exams yet.</p>
+        <p className="text-muted-foreground">You haven’t handed in anything yet.</p>
       ) : (
         <ul className="space-y-2">
           {exams.map((e) => {
@@ -71,7 +114,7 @@ export default function MyExamsPage() {
                 <div>
                   <div className="font-medium">{e.title}</div>
                   <div className="text-xs text-muted-foreground">
-                    Handed in {fmtDate(e.submittedAt)}
+                    {e.kind === 'assignment' ? 'Assignment' : 'Exam'} · Handed in {fmtDate(e.submittedAt)}
                     {e.returnedAt && ` · returned ${fmtDate(e.returnedAt)}`}
                   </div>
                 </div>

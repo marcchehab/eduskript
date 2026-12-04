@@ -553,3 +553,35 @@ describe('<solution> progress id (data-solution-id)', () => {
     expect(ids).toEqual(['id:v1'])
   })
 })
+
+describe('<question> stroke anchor', () => {
+  // A stroke on a question title must anchor to the question, not to the next
+  // anchor below (grading fields vs score badge shifted it between views).
+  async function questionProps(md: string): Promise<Record<string, unknown>[]> {
+    const out: Record<string, unknown>[] = []
+    const tree = await compileMarkdown(md, {
+      components: {
+        question: (props: Record<string, unknown>) => {
+          out.push(props)
+          return null
+        },
+      } as never,
+    })
+    const walk = (n: any): void => {
+      if (!n || typeof n !== 'object') return
+      if (Array.isArray(n)) return n.forEach(walk)
+      if (typeof n.type === 'function') return walk(n.type(n.props))
+      if (n.props?.children !== undefined) walk(n.props.children)
+    }
+    walk(tree)
+    return out
+  }
+
+  it('gets a scoped, dynamic-height section id per question', async () => {
+    const md = '## Aufgabe 2\n\n<question id="a" type="text">\nA?\n</question>\n\n<question id="b" type="number">\nB?\n</question>\n'
+    const props = await questionProps(md)
+    const ids = props.map(p => p['data-section-id'] ?? p['dataSectionId'])
+    expect(ids).toEqual(['question@h2-@aufgabe-2#1', 'question@h2-@aufgabe-2#2'])
+    expect(props.every(p => (p['data-dynamic-height'] ?? p['dataDynamicHeight']) === 'true')).toBe(true)
+  })
+})

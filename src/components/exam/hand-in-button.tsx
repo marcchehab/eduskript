@@ -2,7 +2,7 @@
  * Hand In Button + Save Backup Button
  *
  * Renders two adjacent buttons during an exam:
- *   1. "Hand in & Quit" (destructive) — POSTs to /api/exams/[pageId]/hand-in,
+ *   1. "Hand in" (destructive) — POSTs to /api/exams/[pageId]/hand-in,
  *      then navigates to /api/exams/end-session which clears the cookie and
  *      hands SEB its quit URL.
  *   2. "Save backup" (outline) — gathers the same snapshots, encrypts them
@@ -39,6 +39,7 @@ import {
   type BackupMeta,
   type BackupSnapshot,
 } from '@/lib/exam-backup'
+import { ASSESS_CAPTURE_EVENT, type AssessCaptureDetail } from '@/lib/assess-capture'
 
 /**
  * After a confirmed hand-in, drop this exam's LOCAL copy so it no longer
@@ -183,6 +184,12 @@ export function HandInButton({
       // they grade. This makes hand-in the reliable capture even when live
       // sync didn't run during the attempt (e.g. SEB sessions) — without it,
       // quiz answers that never synced live would be lost on hand-in.
+      // <assess> tags first save their section's strokes as the answer
+      // (ai-feedback.tsx), so the snapshots below include them.
+      const capture: AssessCaptureDetail = { waitFor: [] }
+      window.dispatchEvent(new CustomEvent(ASSESS_CAPTURE_EVENT, { detail: capture }))
+      await Promise.allSettled(capture.waitFor)
+
       const snapshots = await gatherAllSnapshots(pageId)
 
       const response = await fetch(`/api/exams/${pageId}/hand-in`, {
@@ -231,7 +238,6 @@ export function HandInButton({
     <>
       <div className="flex items-center gap-2">
         <Button
-          variant="destructive"
           size="sm"
           className="gap-2"
           disabled={isSubmitting}
@@ -242,8 +248,7 @@ export function HandInButton({
           ) : (
             <LogOut className="w-4 h-4" />
           )}
-          <span className="hidden sm:inline">Hand in & Quit</span>
-          <span className="sm:hidden">Quit</span>
+          <span>Hand in</span>
         </Button>
 
         {backupReady && (
@@ -274,13 +279,13 @@ export function HandInButton({
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Hand in your exam?</DialogTitle>
+            <DialogTitle>Hand in now?</DialogTitle>
             <DialogDescription className="space-y-2">
               <span className="block">
-                Are you sure you want to hand in your exam and quit?
+                Your answers are sent to your teacher.
               </span>
               <span className="block font-medium text-destructive">
-                You will not be able to return after submitting.
+                You can&apos;t change them afterwards.
               </span>
               {error && (
                 <span className="block text-destructive text-sm mt-2">
@@ -335,7 +340,7 @@ export function HandInButton({
                   Submitting...
                 </>
               ) : (
-                'Yes, hand in and quit'
+                'Hand in'
               )}
             </Button>
           </DialogFooter>

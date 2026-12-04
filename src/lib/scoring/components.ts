@@ -4,22 +4,42 @@
  * declared max points + a label) even before any student answers — and so the
  * aggregator knows the authoritative max from the teacher's current markdown.
  *
- * Runtime componentIds this must match (see quiz.tsx / code-editor/index.tsx):
- * - quiz:   `quiz-${id}` — the author-written `id` verbatim. Until 2026-06-22
+ * One table, GRADABLE_KINDS, says how each kind is found (an HTML tag outside
+ * code fences, or a ``` fence info string) and which componentId the runtime
+ * stores its score under. The componentIds must match the runtime:
+ * - quiz:   `quiz-${id}` from `<question id>` (quiz.tsx). Until 2026-06-22
  *           rehype-sanitize clobbered `id` with `user-content-`, so the quiz
  *           component saw `id="user-content-q1"` and wrote its answers under
  *           `quiz-user-content-q1`. Commit 3b02b16f set `clobberPrefix: ''`
  *           (to fix footnote anchors), which silently renamed every quiz
  *           componentId. Rows written before that date carry the old key —
  *           `scripts/normalize-clobbered-component-ids.mjs` renames them.
- * - python: `python-check-${id}`    from a ```python-check for="<id>" points```
+ * - python: `python-check-${for}` from a ```python-check for="<id>" points```
  *           block (its `for` is the editor's id). The python *score* lives under
  *           `python-check-<id>`, not `code-editor-<id>`.
+ * - sql:    `sql-${id}` from a ```sql editor id solution points``` block — the
+ *           id code-editor/index.tsx reports (reportScore). Needs `solution` AND
+ *           `points`; the score is all-or-nothing (result set equals solution's).
+ * - plugin: `plugin-score-${id ?? src}` from `<plugin src id points>` — the
+ *           synced record plugin-container.tsx writes when the plugin calls
+ *           `publish({ score })`. Needs `points`. The score comes from the
+ *           student's browser ("reported by plugin"), so a teacher should check it.
+ * - assess: `ai-feedback-${id}`, else `ai-feedback-idx${n}` from `<assess points>`
+ *           or its alias `<ai-feedback points>` — the record ai-feedback.tsx
+ *           saves (image of the student's section + AI feedback). n = position
+ *           among ALL assess/ai-feedback tags (with or without points), counted
+ *           by feedback-context.ts so it matches the route and the DOM order.
+ *           Needs `points`. Scored by the teacher (override), optionally
+ *           pre-filled by the AI's suggestion (source "ai", `<assess ai>` only).
  *
- * Limitation: only components with an explicit `id`/`for` are enumerated. When
- * an author omits the id, the runtime componentId is a client-side content hash
- * we can't reliably reproduce server-side, so those are skipped — the grading
- * UI should nudge authors to set ids. (The seeded FMS exam sets ids on all.)
+ * Quiz and python count even without `points` (max falls back to 1, as before
+ * sql/plugin existed); sql and plugin only with `points`.
+ *
+ * Limitation: only components with an explicit `id`/`for` are enumerated
+ * (plugins may use `src`, assess falls back to its position). When an author omits the id, the runtime
+ * componentId is a client-side content hash we can't reliably reproduce
+ * server-side, so those are skipped — the grading UI should nudge authors to
+ * set ids. Tags are matched per line, so a tag split over several lines is missed.
  *
  * Related: [[score-component]], [[aggregate]].
  */
@@ -27,17 +47,22 @@
 import { parseMatchQuestionMarkdown } from '@/lib/match-question'
 import { normalizeQuestionType } from '@/lib/question-type'
 
-export type GradableKind = 'quiz' | 'python'
+import { assessTagIndexByLine } from '@/lib/ai/feedback-context'
+
+export type GradableKind = 'quiz' | 'python' | 'sql' | 'plugin' | 'assess'
 
 export interface GradableComponent {
   componentId: string
   kind: GradableKind
-  /** Quiz subtype; undefined for python. */
+  /** Quiz subtype; undefined for the other kinds. */
   questionType?: 'single' | 'multiple' | 'text' | 'number' | 'range' | 'match'
   /** Declared max points from the markdown, if the author set `points=`. */
   maxPoints?: number
-  /** Human label for the table — nearest preceding heading, else the id. */
+  /** Human label for the table — nearest preceding heading (any level). */
   label?: string
+  /** Nearest preceding h1/h2 heading — the exercise the component belongs to,
+   *  for per-section totals (sectionTotals). Undefined before any h1/h2. */
+  section?: string
   /** python only: the assert block body (for re-running at grading time). */
   checkCode?: string
   /** python only: the editor's starter/default code (already given to the
@@ -60,17 +85,104 @@ function num(v: string | undefined): number | undefined {
   return Number.isFinite(n) ? n : undefined
 }
 
+export interface GradableKindRule {
+  kind: GradableKind
+  /** 'tag': an HTML opening tag on a line outside fences (matched against the
+   *  line); 'fence': the info string of an opening ``` fence. */
+  source: 'tag' | 'fence'
+  match: RegExp
+  /** componentId for the matched tag / info string; null = not gradable.
+   *  `ctx.line` is the 0-based source line, `ctx.assessIndex` maps a line to
+   *  its assess-tag position (only the assess rule needs it). */
+  componentId: (text: string, ctx: { line: number; assessIndex: Map<number, number> }) => string | null
+}
+
+/** The gradable kinds, checked in this order. See the header for the ids. */
+export const GRADABLE_KINDS: GradableKindRule[] = [
+  {
+    kind: 'quiz',
+    source: 'tag',
+    match: /<question\b[^>]*>/i,
+    componentId: (t) => {
+      const id = attr(t, 'id')
+      return id ? `quiz-${id}` : null
+    },
+  },
+  {
+    kind: 'plugin',
+    source: 'tag',
+    match: /<plugin\b[^>]*>/i,
+    componentId: (t) => {
+      const key = attr(t, 'id') || attr(t, 'src')
+      return key && attr(t, 'points') !== undefined ? `plugin-score-${key}` : null
+    },
+  },
+  {
+    kind: 'assess',
+    source: 'tag',
+    // The opening tag up to `>` on this line; attributes on later lines of a
+    // multi-line tag are not seen (see the header limitation).
+    match: /<(?:assess|ai-feedback)\b[^>]*>?/i,
+    componentId: (t, ctx) => {
+      if (attr(t, 'points') === undefined) return null
+      const id = attr(t, 'id')
+      if (id) return `ai-feedback-${id}`
+      const n = ctx.assessIndex.get(ctx.line)
+      return n === undefined ? null : `ai-feedback-idx${n}`
+    },
+  },
+  {
+    kind: 'python',
+    source: 'fence',
+    match: /^python-check\b/i,
+    componentId: (info) => {
+      const id = attr(info, 'for') ?? attr(info, 'id')
+      return id ? `python-check-${id}` : null
+    },
+  },
+  {
+    kind: 'sql',
+    source: 'fence',
+    match: /^sql\b.*\beditor\b/i,
+    componentId: (info) => {
+      const id = attr(info, 'id')
+      // `solution` may hold quotes (WHERE x = 'a'), so only test its presence.
+      return id && /\bsolution\s*=/i.test(info) && attr(info, 'points') !== undefined ? `sql-${id}` : null
+    },
+  },
+]
+
+/** First rule of `source` that matches `text` and yields a componentId. For a
+ *  tag, `matched` is the opening tag alone (attributes are read from it). */
+function matchRule(
+  source: 'tag' | 'fence',
+  text: string,
+  ctx: { line: number; assessIndex: Map<number, number> },
+): { rule: GradableKindRule; matched: string; componentId: string } | null {
+  for (const rule of GRADABLE_KINDS) {
+    if (rule.source !== source) continue
+    const m = text.match(rule.match)
+    if (!m) continue
+    const matched = source === 'tag' ? m[0] : text
+    const componentId = rule.componentId(matched, ctx)
+    if (componentId) return { rule, matched, componentId }
+  }
+  return null
+}
+
 /**
  * Parse gradable components in document order. We walk the content once,
- * tracking the most recent markdown heading as the label, and emit a component
- * whenever we hit a `<question>` tag or a ```python-check``` fence.
+ * tracking the most recent heading (label) and h1/h2 heading (section), and
+ * emit a component for every GRADABLE_KINDS match. Kind-specific extras
+ * (quiz type + match rows, python asserts + starter code) are attached after.
  */
 export function parseGradableComponents(content: string): GradableComponent[] {
   const out: GradableComponent[] = []
   const lines = content.split('\n')
+  const assessIndex = assessTagIndexByLine(content)
   let lastHeading: string | undefined
+  let lastSection: string | undefined
   let inFence = false
-  let fenceInfo = '' // info string of the currently open ``` fence
   // While inside a ```python-check``` fence, accumulate its body (the asserts)
   // onto the component we just pushed, for re-running at grading time.
   let pendingCheck: GradableComponent | null = null
@@ -82,29 +194,36 @@ export function parseGradableComponents(content: string): GradableComponent[] {
   let pendingEditorId: string | null = null
   let editorBody: string[] = []
 
+  const emit = (kind: GradableKind, componentId: string, text: string): GradableComponent => {
+    const component: GradableComponent = {
+      componentId,
+      kind,
+      maxPoints: num(attr(text, 'points')),
+      label: lastHeading,
+    }
+    if (lastSection !== undefined) component.section = lastSection
+    out.push(component)
+    return component
+  }
+
   for (let lineNo = 0; lineNo < lines.length; lineNo++) {
     const line = lines[lineNo]
     const fenceMatch = line.match(/^\s*```+\s*(.*)$/)
     if (fenceMatch) {
       if (!inFence) {
         inFence = true
-        fenceInfo = fenceMatch[1].trim()
-        if (/^python-check\b/i.test(fenceInfo)) {
-          const forId = attr(fenceInfo, 'for') ?? attr(fenceInfo, 'id')
-          if (forId) {
-            pendingCheck = {
-              componentId: `python-check-${forId}`,
-              kind: 'python',
-              maxPoints: num(attr(fenceInfo, 'points')),
-              label: lastHeading,
-              starterCode: starterById.get(forId),
-            }
+        const info = fenceMatch[1].trim()
+        const hit = matchRule('fence', info, { line: lineNo, assessIndex })
+        if (hit) {
+          const component = emit(hit.rule.kind, hit.componentId, info)
+          if (hit.rule.kind === 'python') {
+            component.starterCode = starterById.get(hit.componentId.slice('python-check-'.length))
+            pendingCheck = component
             checkBody = []
-            out.push(pendingCheck)
           }
-        } else if (/^python\b/i.test(fenceInfo) && /\beditor\b/i.test(fenceInfo)) {
+        } else if (/^python\b/i.test(info) && /\beditor\b/i.test(info)) {
           // Student code editor — accumulate its default body as starter code.
-          pendingEditorId = attr(fenceInfo, 'id') ?? null
+          pendingEditorId = attr(info, 'id') ?? null
           editorBody = []
         }
       } else {
@@ -118,7 +237,6 @@ export function parseGradableComponents(content: string): GradableComponent[] {
           pendingEditorId = null
         }
         inFence = false
-        fenceInfo = ''
       }
       continue
     }
@@ -128,40 +246,64 @@ export function parseGradableComponents(content: string): GradableComponent[] {
       continue // ignore other fence content (incl. <question> in examples)
     }
 
-    const headingMatch = line.match(/^#{1,6}\s+(.*)$/)
+    const headingMatch = line.match(/^(#{1,6})\s+(.*)$/)
     if (headingMatch) {
-      lastHeading = headingMatch[1].trim()
+      lastHeading = headingMatch[2].trim()
+      if (headingMatch[1].length <= 2) lastSection = lastHeading
       continue
     }
 
-    // <question ...> / <Question ...> opening tags (one per line in practice).
-    const qMatch = line.match(/<question\b[^>]*>/i)
-    if (qMatch) {
-      const tag = qMatch[0]
-      const id = attr(tag, 'id')
-      if (id) {
-        const type = normalizeQuestionType(attr(tag, 'type'))
-        const component: GradableComponent = {
-          componentId: `quiz-${id}`,
-          kind: 'quiz',
-          questionType: type,
-          maxPoints: num(attr(tag, 'points')),
-          label: lastHeading,
-        }
-        if (type === 'match') {
-          // The question body: from the opening tag to the first </question>
-          // (the outer loop still scans those lines; answers are not headings
-          // or questions, so nothing is emitted twice).
-          const rest = [line.slice(line.indexOf(tag) + tag.length), ...lines.slice(lineNo + 1)].join('\n')
-          const end = rest.search(/<\/question>/i)
-          component.matchRows = parseMatchQuestionMarkdown(end >= 0 ? rest.slice(0, end) : rest).rows
-        }
-        out.push(component)
+    // Opening tags (one gradable tag per line in practice).
+    const hit = matchRule('tag', line, { line: lineNo, assessIndex })
+    if (!hit) continue
+    const component = emit(hit.rule.kind, hit.componentId, hit.matched)
+    if (hit.rule.kind === 'quiz') {
+      const type = normalizeQuestionType(attr(hit.matched, 'type'))
+      component.questionType = type
+      if (type === 'match') {
+        // The question body: from the opening tag to the first </question>
+        // (the outer loop still scans those lines; answers are not headings
+        // or questions, so nothing is emitted twice).
+        const rest = [line.slice(line.indexOf(hit.matched) + hit.matched.length), ...lines.slice(lineNo + 1)].join('\n')
+        const end = rest.search(/<\/question>/i)
+        component.matchRows = parseMatchQuestionMarkdown(end >= 0 ? rest.slice(0, end) : rest).rows
       }
     }
   }
 
   return out
+}
+
+export interface SectionTotal {
+  /** The h1/h2 heading; null for components before any h1/h2. */
+  section: string | null
+  earned: number
+  max: number
+}
+
+/**
+ * Display-only per-section sums ("Aufgabe 3: 5/6") for the grading view, in
+ * document order. Not a score of its own — the total and grade still come from
+ * the components (aggregate.ts). Consecutive components of the same section
+ * form one entry; a section heading repeated later in the page starts a new one.
+ */
+export function sectionTotals(components: Array<{ section?: string | null; earned: number; max: number }>): SectionTotal[] {
+  const out: SectionTotal[] = []
+  for (const c of components) {
+    const section = c.section ?? null
+    const last = out[out.length - 1]
+    if (last && last.section === section) {
+      last.earned = round1(last.earned + c.earned)
+      last.max = round1(last.max + c.max)
+    } else {
+      out.push({ section, earned: c.earned, max: c.max })
+    }
+  }
+  return out
+}
+
+function round1(n: number): number {
+  return Math.round(n * 10) / 10
 }
 
 /**

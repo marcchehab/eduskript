@@ -136,15 +136,18 @@ export interface QuizData {
 }
 
 /**
- * <ai-feedback>: the last completed AI answer for one tag (componentId
- * `ai-feedback-<id>` / `ai-feedback-idx<n>`). Latest request overwrites.
+ * <assess> / <ai-feedback>: the student's answer image and the last completed
+ * AI answer for one tag (componentId `ai-feedback-<id>` /
+ * `ai-feedback-idx<n>`). Latest save overwrites. The image is saved when sent
+ * (before the AI answers), when attached without AI, and on hand-in (strokes).
  */
 export interface AIFeedbackData {
-  feedback: string       // Markdown answer as streamed, without the ```marks block
+  feedback: string       // Markdown answer as streamed, without the ```marks block; '' = no AI answer (yet)
   image: string | null   // JPEG data URL of what was sent, max 1200 px (null if thumbnailing failed)
   marks?: FeedbackMark[] // Located marks on `image` (absent in feedback saved before 2026-10-21)
   savedAt: number        // Unix ms
   collapsed?: boolean    // Student folded the feedback box; absent = open
+  imageSource?: 'strokes' | 'upload' // How `image` was made; absent before 2026-12-03 (sent images)
 }
 
 /**

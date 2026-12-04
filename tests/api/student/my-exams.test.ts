@@ -4,6 +4,8 @@ const mocks = vi.hoisted(() => ({
   mockPrisma: { examSubmission: { findMany: vi.fn() } },
   getCurrentReturnsForStudent: vi.fn(),
   computeExamGrades: vi.fn(),
+  listOpenExamsForStudent: vi.fn(),
+  getExamUrl: vi.fn(),
 }))
 
 vi.mock('next-auth', () => ({ getServerSession: vi.fn() }))
@@ -14,7 +16,8 @@ vi.mock('@/lib/scoring/return-state', () => ({
   pageSiteKey: (p: string, s: string) => `${p}\u0000${s}`,
 }))
 vi.mock('@/lib/scoring/aggregate', () => ({ computeExamGrades: mocks.computeExamGrades }))
-vi.mock('@/lib/scoring/auth', () => ({ getExamUrl: vi.fn(async () => '/exam/site-a/sk/p') }))
+vi.mock('@/lib/scoring/auth', () => ({ getExamUrl: mocks.getExamUrl }))
+vi.mock('@/lib/exam-state', () => ({ listOpenExamsForStudent: mocks.listOpenExamsForStudent }))
 
 import { getServerSession } from 'next-auth'
 import { GET } from '@/app/api/student/my-exams/route'
@@ -31,6 +34,34 @@ describe('GET /api/student/my-exams', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'stu1' } } as never)
+    mocks.getExamUrl.mockResolvedValue('/exam/site-a/sk/p')
+    mocks.listOpenExamsForStudent.mockResolvedValue([])
+  })
+
+  it('lists open assessments with kind and URL, excluding handed-in ones via the submitted keys', async () => {
+    mocks.mockPrisma.examSubmission.findMany.mockResolvedValue([sub('p1')])
+    mocks.getCurrentReturnsForStudent.mockResolvedValue(new Map())
+    mocks.listOpenExamsForStudent.mockResolvedValue([
+      { pageId: 'p2', siteId: 'site-a', state: 'open', title: 'A2', examSettings: { kind: 'assignment' } },
+      { pageId: 'p3', siteId: 'site-a', state: 'lobby', title: 'E3', examSettings: { requireSEB: true } },
+    ])
+    const body = await (await GET()).json()
+    expect(mocks.listOpenExamsForStudent).toHaveBeenCalledWith('stu1', new Set([key('p1')]))
+    expect(body.open).toEqual([
+      { pageId: 'p2', siteId: 'site-a', title: 'A2', kind: 'assignment', state: 'open', examUrl: '/exam/site-a/sk/p' },
+      { pageId: 'p3', siteId: 'site-a', title: 'E3', kind: 'exam', state: 'lobby', examUrl: '/exam/site-a/sk/p' },
+    ])
+  })
+
+  it('drops open assessments whose URL cannot be resolved', async () => {
+    mocks.mockPrisma.examSubmission.findMany.mockResolvedValue([])
+    mocks.getCurrentReturnsForStudent.mockResolvedValue(new Map())
+    mocks.listOpenExamsForStudent.mockResolvedValue([
+      { pageId: 'p2', siteId: 'gone', state: 'open', title: 'A2', examSettings: null },
+    ])
+    mocks.getExamUrl.mockResolvedValue(null)
+    const body = await (await GET()).json()
+    expect(body.open).toEqual([])
   })
 
   it('includes grade and points for returned exams, none for pending ones', async () => {

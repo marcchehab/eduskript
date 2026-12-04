@@ -35,6 +35,7 @@ vi.mock('@/lib/annotations/render-strokes-to-png', () => ({
 }))
 
 import { AIFeedback } from '@/components/markdown/ai-feedback'
+import { ASSESS_CAPTURE_EVENT, type AssessCaptureDetail } from '@/lib/assess-capture'
 
 function sseResponse(text: string): Response {
   const body = new ReadableStream({
@@ -110,5 +111,67 @@ describe('<ai-feedback>', () => {
       window.dispatchEvent(new Event('eduskript:annotations-changed'))
     })
     expect(screen.queryByText(/Nothing written in this section yet/)).not.toBeInTheDocument()
+  })
+
+  it('keeps the sent image as the answer when the AI request fails', async () => {
+    renderPng.mockReturnValue({ dataUrl: 'data:image/png;base64,AAAA' })
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ error: 'AI down' }), { status: 503 }))
+
+    renderOnPaper()
+    fireEvent.click(screen.getByRole('button', { name: /get ai feedback/i }))
+    expect(await screen.findByText(/AI down/)).toBeInTheDocument()
+    expect(store.get('page-1:ai-feedback-a1')).toMatchObject({ feedback: '', imageSource: 'strokes' })
+  })
+
+  it('without ai: no AI button; hand-in saves the section strokes', async () => {
+    renderPng.mockReturnValue({ dataUrl: 'data:image/png;base64,AAAA' })
+    render(
+      <div id="paper">
+        <AIFeedback pageId="page-1" feedbackId="a2" ai={false} />
+      </div>
+    )
+    expect(screen.queryByRole('button', { name: /get ai feedback/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /take a picture of your answer/i })).toBeInTheDocument()
+
+    const detail: AssessCaptureDetail = { waitFor: [] }
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(ASSESS_CAPTURE_EVENT, { detail }))
+      await Promise.all(detail.waitFor)
+    })
+    expect(detail.waitFor).toHaveLength(1)
+    expect(store.get('page-1:ai-feedback-a2')).toMatchObject({ feedback: '', imageSource: 'strokes' })
+  })
+
+  it('hand-in keeps an attached photo instead of the strokes', async () => {
+    store.set('page-1:ai-feedback-a3', { feedback: '', image: 'data:image/jpeg;base64,PHOTO', savedAt: 1, imageSource: 'upload' })
+    renderPng.mockReturnValue({ dataUrl: 'data:image/png;base64,AAAA' })
+    render(
+      <div id="paper">
+        <AIFeedback pageId="page-1" feedbackId="a3" ai={false} />
+      </div>
+    )
+    const detail: AssessCaptureDetail = { waitFor: [] }
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(ASSESS_CAPTURE_EVENT, { detail }))
+      await Promise.all(detail.waitFor)
+    })
+    expect(store.get('page-1:ai-feedback-a3')).toMatchObject({ image: 'data:image/jpeg;base64,PHOTO', imageSource: 'upload' })
+  })
+
+  it('hand-in keeps a received AI feedback (and the image it was given)', async () => {
+    const before = { feedback: 'Gut gemacht.', image: 'data:image/jpeg;base64,SENT', marks: [], savedAt: 1, imageSource: 'strokes' }
+    store.set('page-1:ai-feedback-a4', before)
+    renderPng.mockReturnValue({ dataUrl: 'data:image/png;base64,AAAA' })
+    render(
+      <div id="paper">
+        <AIFeedback pageId="page-1" feedbackId="a4" />
+      </div>
+    )
+    const detail: AssessCaptureDetail = { waitFor: [] }
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(ASSESS_CAPTURE_EVENT, { detail }))
+      await Promise.all(detail.waitFor)
+    })
+    expect(store.get('page-1:ai-feedback-a4')).toEqual(before)
   })
 })

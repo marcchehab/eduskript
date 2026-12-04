@@ -33,7 +33,6 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { useSearchParams } from 'next/navigation'
 import { ExamStateStepper } from '@/components/exam/exam-state-stepper'
 import type { ExamLifecycleState } from '@/lib/exam-state'
 import {
@@ -73,6 +72,7 @@ import { AlertDialogModal } from '@/components/ui/alert-dialog-modal'
 import { useAlertDialog } from '@/hooks/use-alert-dialog'
 import { useSession } from 'next-auth/react'
 import { useTeacherClass } from '@/contexts/teacher-class-context'
+import { useExamClassSelection } from '@/components/teacher/use-exam-class-selection'
 import { useLayout } from '@/contexts/layout-context'
 import { useExamRoster, type ExamRosterStudent } from '@/hooks/use-exam-roster'
 import {
@@ -140,7 +140,7 @@ interface MergedRow {
 }
 
 /**
- * Suspense boundary, not decoration: ClassToolbarInner calls useSearchParams()
+ * Suspense boundary, not decoration: ClassToolbarInner calls useSearchParams() via useExamClassSelection
  * (deep-link ?classId=&student=), and on a prerendered route that throws
  * BAILOUT_TO_CLIENT_SIDE_RENDERING — the whole page 500s. Wrapping here rather
  * than at each mount means a new caller cannot reintroduce the crash by
@@ -273,37 +273,9 @@ function ClassToolbarInner({
       .catch(() => setResolvedEmails({}))
   }, [selectedClass])
 
-  // Class/student selection on exam pages. A grading-dashboard deep link
-  // (?classId=&student=) wins over the localStorage-restored class and the
-  // first-unlocked fallback. unlockedClasses is a server-passed prop (no async
-  // load) so this resolves in one pass. Applied once per mount — each dashboard
-  // click is a fresh navigation → fresh mount → ref resets — so a manual class
-  // switch afterward isn't clobbered.
-  //
-  // Class and student MUST be set here together, class first: setSelectedClass()
-  // clears the selected student, so a separate student-param consumer would race
-  // and lose its selection. The student is (re)applied right after the class.
-  const searchParams = useSearchParams()
-  const appliedUrlSelectionRef = useRef(false)
-  useEffect(() => {
-    if (!isExam || appliedUrlSelectionRef.current) return
-    appliedUrlSelectionRef.current = true
-
-    const urlClassId = searchParams.get('classId')
-    const match = urlClassId ? unlockedClasses.find(c => c.id === urlClassId) : undefined
-    if (match) {
-      if (selectedClass?.id !== match.id) setSelectedClass({ id: match.id, name: match.name })
-      const urlStudent = searchParams.get('student')
-      // Placeholder display name; the roster/toolbar refines it once loaded.
-      if (urlStudent) setSelectedStudent({ id: urlStudent, displayName: 'Student' })
-      return
-    }
-
-    // No usable ?classId= → keep the original first-unlocked fallback.
-    if (!selectedClass && unlockedClasses.length > 0) {
-      setSelectedClass({ id: unlockedClasses[0].id, name: unlockedClasses[0].name })
-    }
-  }, [isExam, selectedClass, unlockedClasses, setSelectedClass, setSelectedStudent, searchParams])
+  // Class/student selection on exam pages (URL deep link, stored class, or the
+  // first unlocked class) — see use-exam-class-selection.ts.
+  useExamClassSelection(isExam, unlockedClasses)
 
   const refreshAll = () => {
     refreshRoster()

@@ -76,4 +76,17 @@ describe('auto-check box vs manual points', () => {
     expect(screen.queryByText(/0 \/ 3 pts/)).not.toBeInTheDocument()
     expect(screen.getByText(/overridden by teacher/i)).toBeInTheDocument()
   })
+  it('derives the card label from the override points', () => {
+    const { unmount } = renderText({ ...baseReview, earned: 2, effectiveSource: 'override', overridden: true })
+    expect(screen.getByText('Partially correct')).toBeInTheDocument()
+    expect(screen.queryByText('Incorrect')).not.toBeInTheDocument()
+    unmount()
+
+    const full = renderText({ ...baseReview, earned: 3, effectiveSource: 'override', overridden: true })
+    expect(screen.getByText('Correct')).toBeInTheDocument()
+    full.unmount()
+
+    renderText({ ...baseReview, earned: 0, effectiveSource: 'override', overridden: true })
+    expect(screen.getByText('Incorrect')).toBeInTheDocument()
+  })
 })

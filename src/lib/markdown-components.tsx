@@ -329,6 +329,31 @@ export function createMarkdownComponents(
 ): Record<string, ComponentType<any>> {
   const { pageId, ownerPageSlug, skriptId, onImageWidthChange, organizationSlug, onExcalidrawEdit, onSpacerChange, onMuxVideoChange, onYoutubeStartTimeChange, onYoutubeLayoutChange, onTagAttributeChange, onMoleculeChange, aiFeedbackSolution, optimizeImages, isExam, pageNav, karaClues, pageLanguage, tikzRender } = options ?? {}
 
+  // Shared by <assess> and its alias <ai-feedback>.
+  const renderAssess = (props: Record<string, unknown>, ai: boolean) => {
+    const str = (k: string): string | undefined =>
+      typeof props[k] === 'string' ? (props[k] as string) : undefined
+    const sourceLine = Number(props['data-source-line-start'] ?? props['dataSourceLineStart'])
+    return (
+      <>
+        <AIFeedback
+          pageId={pageId}
+          feedbackId={str('id')}
+          label={str('label')}
+          ai={ai}
+        />
+        {aiFeedbackSolution && Number.isFinite(sourceLine) && (
+          <AiFeedbackSolutionGizmo
+            api={aiFeedbackSolution}
+            sourceLine={sourceLine}
+            files={files}
+            skriptId={skriptId}
+          />
+        )}
+      </>
+    )
+  }
+
   // Img element handler - handles <img> elements from markdown with data-* attributes
   function ImgElementComponent({ src, alt, title, style, ...props }: React.ImgHTMLAttributes<HTMLImageElement>) {
     const dataProps = props as Record<string, unknown>
@@ -906,31 +931,37 @@ export function createMarkdownComponents(
       )
     }
 
+    // Stroke anchor (rehypeHeadingSectionIds): a stable wrapper div, so
+    // annotation SVGs portaled into it survive Question re-renders.
+    const sectionId = (props['data-section-id'] ?? props['dataSectionId']) as string | undefined
+    const dynamicHeight = (props['data-dynamic-height'] ?? props['dataDynamicHeight']) as string | undefined
     return (
-      <Question
-        id={id}
-        pageId={pageId}
-        type={type}
-        showFeedback={showFeedback}
-        feedback={feedback}
-        attempts={attempts}
-        minValue={minValue}
-        maxValue={maxValue}
-        step={step}
-        minLabel={minLabel}
-        maxLabel={maxLabel}
-        gateAt={gateAt}
-        expected={expected ?? plainExpected}
-        tolerance={tolerance}
-        window={window_}
-        points={points}
-        ignoreCase={ignoreCase}
-        ignoreWhitespace={ignoreWhitespace}
-        sourceLineStart={(props['data-source-line-start'] ?? props['dataSourceLineStart']) as string | undefined}
-        sourceLineEnd={(props['data-source-line-end'] ?? props['dataSourceLineEnd']) as string | undefined}
-      >
-        {children}
-      </Question>
+      <div data-section-id={sectionId} data-dynamic-height={dynamicHeight}>
+        <Question
+          id={id}
+          pageId={pageId}
+          type={type}
+          showFeedback={showFeedback}
+          feedback={feedback}
+          attempts={attempts}
+          minValue={minValue}
+          maxValue={maxValue}
+          step={step}
+          minLabel={minLabel}
+          maxLabel={maxLabel}
+          gateAt={gateAt}
+          expected={expected ?? plainExpected}
+          tolerance={tolerance}
+          window={window_}
+          points={points}
+          ignoreCase={ignoreCase}
+          ignoreWhitespace={ignoreWhitespace}
+          sourceLineStart={(props['data-source-line-start'] ?? props['dataSourceLineStart']) as string | undefined}
+          sourceLineEnd={(props['data-source-line-end'] ?? props['dataSourceLineEnd']) as string | undefined}
+        >
+          {children}
+        </Question>
+      </div>
     )
   }
 
@@ -1402,30 +1433,14 @@ export function createMarkdownComponents(
       return <PricingTable lang={str('lang')} />
     },
 
-    // Student-triggered AI feedback on handwritten/annotated work.
-    // Scope: the enclosing H2 section. See ai-feedback.tsx.
-    'ai-feedback': (props: Record<string, unknown>) => {
-      const str = (k: string): string | undefined =>
-        typeof props[k] === 'string' ? (props[k] as string) : undefined
-      const sourceLine = Number(props['data-source-line-start'] ?? props['dataSourceLineStart'])
-      return (
-        <>
-          <AIFeedback
-            pageId={pageId}
-            feedbackId={str('id')}
-            label={str('label')}
-          />
-          {aiFeedbackSolution && Number.isFinite(sourceLine) && (
-            <AiFeedbackSolutionGizmo
-              api={aiFeedbackSolution}
-              sourceLine={sourceLine}
-              files={files}
-              skriptId={skriptId}
-            />
-          )}
-        </>
-      )
+    // <assess>: the answer to its h2 section (strokes / photo), optional AI
+    // feedback with `ai`, gradable with `points` (scoring/components.ts).
+    // <ai-feedback …> is the alias of <assess ai …>. See ai-feedback.tsx.
+    'assess': (props: Record<string, unknown>) => {
+      const v = props.ai
+      return renderAssess(props, v !== undefined && v !== null && v !== false && v !== 'false')
     },
+    'ai-feedback': (props: Record<string, unknown>) => renderAssess(props, true),
 
     // Server-side TCP-connect "ping" terminal (not ICMP). host is author-set.
     'ping': (props: Record<string, unknown>) => {

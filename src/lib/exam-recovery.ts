@@ -28,6 +28,9 @@ import type { prisma } from '@/lib/prisma'
 type ExtendedTransactionClient =
   Parameters<Parameters<typeof prisma.$transaction>[0]>[0]
 
+/** Snapshots written back to live userData on hand-in (see applyHandinSnapshots). */
+const LIVE_PREFIXES = ['quiz-', 'plugin-score-', 'ai-feedback-']
+
 export interface HandinSnapshot {
   componentId: string
   payload: unknown
@@ -106,13 +109,14 @@ export async function applyHandinSnapshots(
     })
     checkpointsInserted = result.count
 
-    // Quiz answers are graded from LIVE userData (not handin checkpoints — those
-    // are read only for code editors). So when a backup carries quiz-* snapshots
-    // (offline recovery; the live hand-in only sends code editors), write them
-    // back into userData so a recovered attempt grades exactly like a synced one.
-    // Skipped for code-editor-*/other components, which grade off the checkpoint.
+    // Quiz answers, plugin-reported scores and <assess> answers (ai-feedback-*)
+    // are graded from LIVE userData (not handin checkpoints — those are read
+    // only for code editors). So when a backup carries such snapshots (offline recovery; the
+    // live hand-in only sends code editors), write them back into userData so a
+    // recovered attempt grades exactly like a synced one. Skipped for
+    // code-editor-*/other components, which grade off the checkpoint.
     for (const s of snapshots) {
-      if (!s.componentId.startsWith('quiz-')) continue
+      if (!LIVE_PREFIXES.some((p) => s.componentId.startsWith(p))) continue
       const existing = await tx.userData.findFirst({
         where: { userId: studentId, siteId, adapter: s.componentId, itemId: pageId, targetType: null, targetId: null },
         select: { id: true, version: true },
