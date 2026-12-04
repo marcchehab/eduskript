@@ -49,6 +49,20 @@ function section(parent: HTMLElement, id: string, box: { top: number; height: nu
 }
 
 describe('pickAnchorElement', () => {
+  it('skips anchors inside a hidden element (locked <question-steps> step)', () => {
+    // The visible question is scrolled above the viewport; a hidden step's
+    // anchor reports a rect at the viewport origin and used to win.
+    const root = document.createElement('div')
+    section(root, 'paper-top', { top: -900, height: 0 })
+    const visible = section(root, 'question@h2-@steps#1', { top: -200, height: 600 })
+    const step = document.createElement('div')
+    step.hidden = true
+    root.appendChild(step)
+    section(step, 'question@h2-@steps#2', { top: 0, height: 0 })
+    section(step, 'question@h2-@steps#2-end', { top: 0, height: 0 })
+    expect(pickAnchorElement(50, root)).toBe(visible)
+  })
+
   function page() {
     const root = document.createElement('div')
     section(root, 'paper-top', { top: 0, height: 0 })

@@ -110,6 +110,20 @@ export interface CanvasStroke {
 const TELEMETRY_SAMPLE_RATE = 10
 
 /**
+ * False for an anchor without a layout box (display:none itself or inside a
+ * display:none ancestor, e.g. a locked step of <question-steps>, which is
+ * `hidden`). Such an element reports a rect at the viewport origin (top 0), so
+ * it would win over a visible anchor scrolled above the viewport, and the
+ * stroke would be stored on an invisible element and disappear. Uses
+ * checkVisibility() where the browser has it; otherwise (jsdom) only the
+ * `hidden` attribute is recognised.
+ */
+function isRendered(el: HTMLElement): boolean {
+  if (typeof el.checkVisibility === 'function') return el.checkVisibility()
+  return !el.closest('[hidden]')
+}
+
+/**
  * Picks the anchor element for a stroke starting at screen y `clientY`: the
  * live `[data-section-id]` element in `root` with the greatest top <= clientY
  * (ties → the later one in document order, like determineSectionFromY).
@@ -140,6 +154,7 @@ export function pickAnchorElement(clientY: number, root: ParentNode): HTMLElemen
   let below: HTMLElement | null = null
   let belowTop = Infinity
   for (const el of Array.from(root.querySelectorAll<HTMLElement>('[data-section-id]'))) {
+    if (!isRendered(el)) continue
     const r = el.getBoundingClientRect()
     if (r.top <= clientY && r.top >= bestTop) {
       best = el
