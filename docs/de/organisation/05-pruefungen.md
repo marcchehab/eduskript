@@ -58,10 +58,10 @@ Für Prüfungen mit hohem Einsatz bindest du den [Safe Exam Browser](https://saf
 - **Kein App-Wechsel** — SEB übernimmt den Bildschirm; Alt-Tab ist auf Betriebssystemebene deaktiviert.
 - **Vollbild verpflichtend** — Schüler können das Fenster weder verkleinern noch minimieren.
 
-Aktiviere SEB pro Seite über die Prüfungseinstellungen. Eduskript erzeugt den SEB-Konfigurationslink automatisch — teile ihn vor der Prüfung mit den Schülern. Sie installieren SEB einmal und verwenden ihn dann für jede Prüfung.
+Wähle im Page-Editor **Exam** (statt Assignment): Jede Prüfung verlangt SEB, ein Assignment nie. Eduskript erzeugt den SEB-Konfigurationslink automatisch — teile ihn vor der Prüfung mit den Schülern. Sie installieren SEB einmal und verwenden ihn dann für jede Prüfung.
 
-> [!info] SEB ist optional
-> Für Beurteilungen mit geringem Einsatz (Quiz im Unterricht, Übungstests) kannst du SEB ganz weglassen. Die Option `max-checks` bei `python-check` bietet auch ohne SEB einen gewissen Schutz gegen Durchprobieren.
+> [!info] Ohne SEB: Assignment wählen
+> Für Beurteilungen mit geringem Einsatz (Quiz im Unterricht, Übungstests, Hausaufträge) wählst du **Assignment**: gleiche Abgabe und Bewertung, ohne SEB. Die Option `max-checks` bei `python-check` bietet auch ohne SEB einen gewissen Schutz gegen Durchprobieren.
 
 ---
 
@@ -116,7 +116,7 @@ Drei Check-Versuche, bevor der Button gesperrt wird. Die Schüler müssen nachde
 ## Typischer Prüfungsablauf
 
 1. **Prüfung erstellen** — ein Skript anlegen (oder ein bestehendes wiederverwenden), die relevanten Seiten als Prüfungstyp markieren, deine `python-check`-Blöcke schreiben
-2. **SEB-Konfiguration einrichten** — pro Seite aktivieren, den Konfigurationslink vorab mit den Schülern teilen
+2. **SEB-Konfiguration einrichten** — Exam wählen, den Konfigurationslink vorab mit den Schülern teilen
 3. **Selbst testen** — die Prüfung in deinem eigenen SEB öffnen, um sicherzustellen, dass alles funktioniert
 4. **5 Minuten vorher** — alle Prüfungsseiten für die richtige Klasse in den Status **Lobby** schalten
 5. **Zur Startzeit** — auf **Open** schalten; die Schüler sehen den Prüfungsinhalt
@@ -151,7 +151,7 @@ Nichts davon ist narrensicher. Für Prüfungen mit wirklich hohem Einsatz kombin
 |------|-------|
 | Eine Seite als Prüfung markieren | Page Editor → Seitentyp-Dropdown → Exam |
 | Prüfungsstatus pro Klasse | Prüfungseinstellungen → Status pro Klasse |
-| Safe Exam Browser verlangen | Prüfungseinstellungen → Require SEB → Konfigurationslink holen |
+| Safe Exam Browser verlangen | Exam (nicht Assignment) wählen → Konfigurationslink holen |
 | Versuche bei automatisch bewertetem Code begrenzen | `max-checks="3"` am `python-check`-Block |
 | Abgaben durchsehen | Dashboard → Classes → [Klasse] → Submissions |
 | Bewerten + kommentieren | Submissions-Oberfläche → Detail pro Schüler |

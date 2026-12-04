@@ -43,7 +43,7 @@ describe('GET /api/student/my-exams', () => {
     mocks.getCurrentReturnsForStudent.mockResolvedValue(new Map())
     mocks.listOpenExamsForStudent.mockResolvedValue([
       { pageId: 'p2', siteId: 'site-a', state: 'open', title: 'A2', examSettings: { kind: 'assignment' } },
-      { pageId: 'p3', siteId: 'site-a', state: 'lobby', title: 'E3', examSettings: null },
+      { pageId: 'p3', siteId: 'site-a', state: 'lobby', title: 'E3', examSettings: { requireSEB: true } },
     ])
     const body = await (await GET()).json()
     expect(mocks.listOpenExamsForStudent).toHaveBeenCalledWith('stu1', new Set([key('p1')]))

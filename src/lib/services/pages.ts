@@ -92,6 +92,8 @@ export interface CreatePageInput {
   slug: string
   description?: string | null
   content?: string
+  /** Create the page as an Assessment of kind "assignment" (no SEB). */
+  assignment?: boolean
 }
 
 /** See updatePageForUser: consecutive inline edits share one PageVersion. */
@@ -358,6 +360,9 @@ export async function createPageForUser(
       content,
       order: nextOrder,
       skriptId,
+      ...(input.assignment
+        ? { pageType: 'exam', examSettings: { kind: 'assignment', requireSEB: false } }
+        : {}),
       authors: { create: { userId, permission: 'author' } },
     },
     include: { authors: { include: { user: true } } },

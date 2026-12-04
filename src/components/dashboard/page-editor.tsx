@@ -785,10 +785,17 @@ export function PageEditor({ skript, page, canEdit, userPermissions, currentUser
         </Fragment>
       ))}
       <div className={`h-0.5 mx-2 rounded transition-colors ${dragOverIdx === pages.length ? 'bg-primary' : 'bg-transparent'}`} />
-      <CreatePageModal
-        skriptId={skript.id}
-        onPageCreated={() => router.refresh()}
-      />
+      <div className="flex gap-1 mt-2">
+        <CreatePageModal
+          skriptId={skript.id}
+          onPageCreated={() => router.refresh()}
+        />
+        <CreatePageModal
+          skriptId={skript.id}
+          assignment
+          onPageCreated={() => router.refresh()}
+        />
+      </div>
     </div>
   )
 
@@ -1122,8 +1129,9 @@ export function PageEditor({ skript, page, canEdit, userPermissions, currentUser
             {pageType === 'exam' && !isFullscreen && (
               <div className="flex flex-wrap items-center gap-x-6 gap-y-3 p-4 border rounded-lg bg-muted/30">
                 {/* Assignment vs Exam: stored as examSettings.kind (no schema
-                    column). Only changes wording and whether SEB can be
-                    required; hand-in and grading are the same. */}
+                    column). Every exam requires Safe Exam Browser, an
+                    assignment never (see requiresSEB in src/lib/seb.ts);
+                    hand-in and grading are the same. */}
                 <div className="flex overflow-hidden rounded-md border text-sm" role="radiogroup" aria-label="Assessment kind">
                   {(['assignment', 'exam'] as const).map((k, i) => (
                     <button
@@ -1133,9 +1141,9 @@ export function PageEditor({ skript, page, canEdit, userPermissions, currentUser
                       aria-checked={kind === k}
                       onClick={() => {
                         if (kind === k) return
-                        // An assignment can't require SEB; clear the flag so it
-                        // doesn't silently come back when switching to Exam.
-                        setExamSettings(prev => ({ ...prev, kind: k, ...(k === 'assignment' ? { requireSEB: false } : {}) }))
+                        // requireSEB mirrors the kind so the legacy flag stays
+                        // consistent for code that still reads it.
+                        setExamSettings(prev => ({ ...prev, kind: k, requireSEB: k === 'exam' }))
                         setHasUnsavedChanges(true)
                       }}
                       className={`px-3 py-1 ${i > 0 ? 'border-l' : ''} ${
@@ -1147,20 +1155,10 @@ export function PageEditor({ skript, page, canEdit, userPermissions, currentUser
                   ))}
                 </div>
                 {kind === 'exam' && (
-                <div className="flex items-center gap-2">
-                  <Checkbox
-                    id="require-seb"
-                    checked={examSettings.requireSEB || false}
-                    onCheckedChange={(checked) => {
-                      setExamSettings(prev => ({ ...prev, requireSEB: !!checked }))
-                      setHasUnsavedChanges(true)
-                    }}
-                  />
-                  <Label htmlFor="require-seb" className="text-sm flex items-center gap-1.5 cursor-pointer">
-                    <Shield className="w-4 h-4 text-muted-foreground" />
-                    Require Safe Exam Browser
-                  </Label>
-                </div>
+                  <span className="text-sm flex items-center gap-1.5 text-muted-foreground">
+                    <Shield className="w-4 h-4" />
+                    Requires Safe Exam Browser
+                  </span>
                 )}
                 <div className="flex items-center gap-2">
                   <Checkbox

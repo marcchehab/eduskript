@@ -35,10 +35,12 @@ describe('isSEBRequest', () => {
 })
 
 describe('assessmentKind / requiresSEB', () => {
-  it('defaults to exam for pages without a kind', () => {
-    expect(assessmentKind(null)).toBe('exam')
+  it('derives the kind from the legacy flag for pages without a kind', () => {
+    expect(assessmentKind(null)).toBe('assignment')
+    expect(assessmentKind({ requireSEB: false })).toBe('assignment')
     expect(assessmentKind({ requireSEB: true })).toBe('exam')
     expect(requiresSEB({ requireSEB: true })).toBe(true)
+    expect(requiresSEB(null)).toBe(false)
   })
 
   it('never requires SEB for an assignment, even with a stale flag', () => {
@@ -46,8 +48,8 @@ describe('assessmentKind / requiresSEB', () => {
     expect(requiresSEB({ kind: 'assignment', requireSEB: true })).toBe(false)
   })
 
-  it('requires SEB only when the exam flag is set', () => {
-    expect(requiresSEB({ kind: 'exam', requireSEB: false })).toBe(false)
-    expect(requiresSEB(null)).toBe(false)
+  it('always requires SEB for an exam, even with a stale flag', () => {
+    expect(requiresSEB({ kind: 'exam', requireSEB: false })).toBe(true)
+    expect(requiresSEB({ kind: 'exam' })).toBe(true)
   })
 })
