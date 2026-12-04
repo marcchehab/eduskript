@@ -47,6 +47,23 @@ export const HIGHLIGHT_COLOR_NAMES = [
   'purple',
 ] as const
 
+/**
+ * The text colors offered in the editor (Home ribbon "Text Color" and the
+ * floating selection toolbar), in display order. `cssVar` is the theme token
+ * the swatch shows (globals.css). `text` is left out: it is the normal color.
+ */
+export const TEXT_COLOR_SWATCHES: ReadonlyArray<{ name: TextColorName; label: string; cssVar: string }> = [
+  { name: 'red', label: 'Red', cssVar: '--es-color-red' },
+  { name: 'orange', label: 'Orange', cssVar: '--es-color-orange' },
+  { name: 'lightgreen', label: 'Light green', cssVar: '--es-color-lightgreen' },
+  { name: 'green', label: 'Green', cssVar: '--es-color-green' },
+  { name: 'cyan', label: 'Cyan', cssVar: '--es-color-cyan' },
+  { name: 'lightblue', label: 'Light blue', cssVar: '--es-color-lightblue' },
+  { name: 'blue', label: 'Blue', cssVar: '--es-color-blue' },
+  { name: 'violet', label: 'Violet', cssVar: '--es-color-violet' },
+  { name: 'purple', label: 'Purple', cssVar: '--es-color-purple' },
+]
+
 export type TextColorName = (typeof TEXT_COLOR_NAMES)[number]
 export type HighlightColorName = (typeof HIGHLIGHT_COLOR_NAMES)[number]
 

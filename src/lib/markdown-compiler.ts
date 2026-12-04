@@ -517,6 +517,17 @@ function preprocessMarkdown(content: string, fileNames?: string[]): { text: stri
   // repairFileRefs is line-count-preserving too.
   // expandClozeGaps (cloze `{{…}}` → inert tokens) is line-count preserving too.
   const base = expandClozeGaps(repairFileRefs(expandSelfClosingTags(stripSlideDirectives(content)), fileNames))
+  return normalizeBlankLines(base)
+}
+
+/**
+ * The blank-line transforms of preprocessMarkdown (question spacing, cloze
+ * close separation, container delimiting) plus the lineMap back to `base`'s
+ * lines. Only blank lines are inserted or deleted, so a non-blank processed
+ * line is character-identical to the base line it maps to. Also used by
+ * lib/text-color-source.ts to parse the same block structure the renderer sees.
+ */
+export function normalizeBlankLines(base: string): { text: string; lineMap: number[] } {
   const text = delimitContainerTags(separateClozeClose(normalizeQuestionSpacing(base)))
 
   const baseLines = base.split('\n')
