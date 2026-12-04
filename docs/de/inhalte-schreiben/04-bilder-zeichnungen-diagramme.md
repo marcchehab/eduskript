@@ -120,6 +120,8 @@ The result is <span class="es-color-cyan">42</span>, highlighted in
 <span class="es-bg-yellow">yellow</span> for emphasis.
 ```
 
+**Auswahl-Symbolleiste.** Markierst du Text im Editor oder in der Vorschau, erscheint über der Auswahl eine kleine Leiste: fett, kursiv, die Textfarben und «No color». Sie schreibt dieselben Spans wie das Menüband «Home». Färbst du bereits gefärbten Text neu ein, wird die Farbe ersetzt, nicht ein zweiter Span verschachtelt. Eine Auswahl in einer Formel färbt die ganze Formel mit `\textcolor{…}{…}` (Teile einer Formel lassen sich so nicht färben; dafür das LaTeX von Hand anpassen). In der Vorschau erscheint die Leiste nur, wo sich die Auswahl eindeutig dem Markdown zuordnen lässt: nicht über mehrere Absätze, nicht in Code, Quiz-Fragen oder anderen Komponenten. In einer Tabelle klickst du die Zelle an und markierst den Text in ihrem Eingabefeld.
+
 **Verfügbare Textfarben** (`es-color-*`): cyan, lightgreen, green, orange, red, blue, violet, purple, lightblue, pink, yellow, white, black, gray.
 
 **Verfügbare Hervorhebungen** (`es-bg-*`): yellow, green, blue, pink, orange, red, purple.

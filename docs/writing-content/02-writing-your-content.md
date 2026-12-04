@@ -8,7 +8,7 @@ The Eduskript editor is split-screen: **markdown source on the left, live previe
 
 ![Editor layout: source on the left, live preview on the right](editor-layout.excalidraw)
 
-The toolbar covers the basics: bold, italic, headings, lists, links, images, code blocks, callouts, math, color picker, file insertions. Most teachers settle into a workflow of typing markdown by hand for the small stuff and clicking the toolbar for the bigger components (Excalidraw drawings, code editors, callouts).
+The toolbar covers the basics: bold, italic, headings, lists, links, images, code blocks, callouts, math, color picker, file insertions. Select text (in the editor or directly in the preview) and a small toolbar appears above it with bold, italic and the text colors, like Word's mini toolbar. Most teachers settle into a workflow of typing markdown by hand for the small stuff and clicking the toolbar for the bigger components (Excalidraw drawings, code editors, callouts).
 
 ---
 

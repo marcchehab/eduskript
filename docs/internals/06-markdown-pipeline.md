@@ -327,6 +327,17 @@ the serializer never writes one inside the table and adds one after `</table>` w
 directly. A pipe table whose header cells are all empty is the "no header row" form; CSS hides
 that `<thead>`. Tables inside re-parsed content (e.g. a `<question>` prompt) have no source line and get no gizmo; tables in `<flex-item>`/`<tab-item>` keep theirs (delimitContainerTags lets CommonMark parse them in place).
 
+**Selection format toolbar** (`components/dashboard/selection-format-toolbar.tsx`,
+`lib/preview-selection.ts`, `lib/text-color-source.ts`): maps a DOM text selection in the
+editable preview to a character range without an offset map. The selected `p`/`li`/`h*` must
+carry its own `data-source-line-start`; the lib parses the source (same blank-line
+normalization as `preprocessMarkdown`, via `normalizeBlankLines`) and lists the visible
+characters of the paragraph on that line with their offsets (whitespace ignored, a formula =
+one placeholder). If they differ from the block's DOM characters, nothing is written. The
+callout body paragraph (rebuilt by remarkCallouts, no position) uses the blockquote's line and
+matches the end of the source characters. Writes replace the whole content via
+`onSourceRewrite`, like the other gizmos.
+
 **Deferred: exact source ranges (offset map).** The robust fix is to address
 an element by its character range instead of pattern + line + count:
 

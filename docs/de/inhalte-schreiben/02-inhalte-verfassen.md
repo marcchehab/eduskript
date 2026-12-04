@@ -8,7 +8,7 @@ Der Eduskript-Editor ist zweigeteilt: **Markdown-Quelltext links, Live-Vorschau 
 
 ![Editor-Layout: Quelltext links, Live-Vorschau rechts](editor-layout.excalidraw)
 
-Die Symbolleiste deckt die Grundlagen ab: fett, kursiv, Überschriften, Listen, Links, Bilder, Code-Blöcke, Callouts, Mathematik, Farbwähler, Dateieinfügungen. Die meisten Lehrpersonen finden zu einem Arbeitsablauf, bei dem sie Kleinigkeiten von Hand als Markdown tippen und für die grösseren Komponenten (Excalidraw-Zeichnungen, Code-Editoren, Callouts) die Symbolleiste anklicken.
+Die Symbolleiste deckt die Grundlagen ab: fett, kursiv, Überschriften, Listen, Links, Bilder, Code-Blöcke, Callouts, Mathematik, Farbwähler, Dateieinfügungen. Markierst du Text (im Editor oder direkt in der Vorschau), erscheint darüber eine kleine Leiste mit fett, kursiv und den Textfarben, wie die Minisymbolleiste in Word. Die meisten Lehrpersonen finden zu einem Arbeitsablauf, bei dem sie Kleinigkeiten von Hand als Markdown tippen und für die grösseren Komponenten (Excalidraw-Zeichnungen, Code-Editoren, Callouts) die Symbolleiste anklicken.
 
 ---
 

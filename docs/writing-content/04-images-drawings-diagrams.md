@@ -120,6 +120,8 @@ The result is <span class="es-color-cyan">42</span>, highlighted in
 <span class="es-bg-yellow">yellow</span> for emphasis.
 ```
 
+**Selection toolbar.** Select text in the editor or in the preview and a small toolbar appears above the selection: bold, italic, the text colors and "No color". It writes the same spans as the Home ribbon. Recoloring colored text replaces the color instead of nesting a second span. A selection inside a formula colors the whole formula with `\textcolor{…}{…}` (parts of a formula can't be colored this way; edit the LaTeX by hand). In the preview the toolbar only appears where the selection can be matched exactly to the markdown: not across paragraphs, not in code, quiz prompts or other components. In a table, click the cell and select the text in its edit box.
+
 **Available text colors** (`es-color-*`): cyan, lightgreen, green, orange, red, blue, violet, purple, lightblue, pink, yellow, white, black, gray.
 
 **Available highlights** (`es-bg-*`): yellow, green, blue, pink, orange, red, purple.
