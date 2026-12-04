@@ -1342,6 +1342,13 @@ article.prose-theme > div > :first-child {
   @apply border-b border-border;
 }
 
+/* A pipe table needs a header row; one whose header cells are all empty is
+   the "no header row" form the table gizmo writes (lib/table-source.ts), so
+   it is not shown. */
+.prose-theme thead:not(:has(th:not(:empty))) {
+  display: none;
+}
+
 .prose-theme thead th {
   @apply text-foreground font-semibold align-bottom py-2 px-2;
 }

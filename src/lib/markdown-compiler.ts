@@ -154,6 +154,9 @@ export const sanitizeSchema = {
     'plugin', // User-created plugins rendered in sandboxed iframes
     'iframe', // Raw embeds (geotraceroute, etc.) — sandbox forced post-sanitize by rehypeSandboxIframes
     'style', // <style> blocks for scoped CSS in markdown
+    // Column widths of HTML tables (<colgroup><col style="width: 30%">), written
+    // by the editor's table gizmo (lib/table-source.ts). span/style are allowed on '*'.
+    'colgroup', 'col',
     // SVG elements
     'svg', 'g', 'defs', 'symbol', 'use', 'title', 'desc',
     'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon', 'path',
