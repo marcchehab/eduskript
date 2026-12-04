@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ReactNode } from 'react'
 import {
+  separateClozeClose,
   clozeResult,
   decodeGapToken,
   expandClozeGaps,
@@ -150,6 +151,16 @@ describe('expandClozeGaps (preprocessing)', () => {
   })
 })
 
+describe('separateClozeClose', () => {
+  it('adds a blank line before </question> of cloze questions after text, not after answers or in fences', () => {
+    expect(separateClozeClose('<question type="cloze">\n- a\n</question>')).toBe('<question type="cloze">\n- a\n\n</question>')
+    expect(separateClozeClose('<question type="cloze">\n<answer>x</answer>\n</question>')).toBe('<question type="cloze">\n<answer>x</answer>\n</question>')
+    expect(separateClozeClose('<question type="text">\n- a\n</question>')).toBe('<question type="text">\n- a\n</question>')
+    const fenced = '```\n<question type="cloze">\nx\n</question>\n```'
+    expect(separateClozeClose(fenced)).toBe(fenced)
+  })
+})
+
 describe('compiled cloze question', () => {
   it('renders one cloze-gap per gap and the key on the question', async () => {
     const out = await html('<question id="c" type="cloze" points="2">\nThe capital is {{Bern}}, of Italy {{Rome|Roma}}.\n</question>')
@@ -179,6 +190,33 @@ describe('compiled cloze question', () => {
     expect((out.match(/<cloze-gap/g) || []).length).toBe(4)
     expect(out).toMatch(/<li[^>]*>item <cloze-gap/)
     expect(out).toMatch(/<td>\s*<cloze-gap data-gap="3"/)
+  })
+
+  it('a list or paragraph right before </question> does not swallow the rest of the page', async () => {
+    const md = [
+      '<question id="l1" type="cloze">',
+      'Intro {{a}}.',
+      '',
+      '- item {{b}}',
+      '</question>',
+      '',
+      '## After',
+      '',
+      '<question id="l2" type="cloze">',
+      'Para one {{c}}.',
+      '',
+      'Para two {{d}}.',
+      '</question>',
+      '',
+      'Tail text',
+    ].join('\n')
+    const out = await html(md)
+    // Both questions closed: the heading and the tail are not inside a question.
+    expect(out).toMatch(/<\/question>[\s\S]*<h2[^>]*>After<\/h2>[\s\S]*<question id="l2"/)
+    expect(out).toMatch(/<\/question>[\s\S]*Tail text/)
+    expect(out.indexOf('Tail text')).toBeGreaterThan(out.lastIndexOf('</question>'))
+    const keys = [...out.matchAll(/data-cloze="([^"]*)"/g)].map((m) => JSON.parse(decodeURIComponent(m[1].replace(/&quot;/g, '"'))))
+    expect(keys).toEqual([[['a'], ['b']], [['c'], ['d']]])
   })
 
   it('without gaps: an empty key', async () => {

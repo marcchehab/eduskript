@@ -45,6 +45,8 @@ interface Props {
   disabled: boolean
   onMove: (from: number, to: number) => void
   labelledBy?: string
+  /** Printed blank worksheet: an empty box to write the position in, instead of the number. */
+  printBlank?: boolean
 }
 
 // Pointer travel (px) that turns a press into a drag.
@@ -76,7 +78,7 @@ function targetIndex(d: DragState): number {
   return to
 }
 
-export function OrderList({ items, disabled, onMove, labelledBy }: Props) {
+export function OrderList({ items, disabled, onMove, labelledBy, printBlank }: Props) {
   const listRef = useRef<HTMLOListElement>(null)
   const itemRefs = useRef(new Map<number, HTMLLIElement>())
   const [drag, setDrag] = useState<DragState | null>(null)
@@ -230,7 +232,11 @@ export function OrderList({ items, disabled, onMove, labelledBy }: Props) {
                   <GripVertical className="h-4 w-4" />
                 </span>
               )}
-              <span className="mt-px w-5 shrink-0 text-right tabular-nums text-muted-foreground">{shownPosition + 1}.</span>
+              {printBlank ? (
+                <span aria-hidden="true" className="mt-0.5 h-6 w-7 shrink-0 rounded border border-muted-foreground/60" />
+              ) : (
+                <span className="mt-px w-5 shrink-0 text-right tabular-nums text-muted-foreground">{shownPosition + 1}.</span>
+              )}
               <div className="min-w-0 flex-1 wrap-break-word [&_.katex-display]:overflow-x-auto">{item.label}</div>
               {item.result === true && <Check className="mt-0.5 h-4 w-4 shrink-0 text-green-600 dark:text-green-400" aria-label="In order" />}
               {item.result === false && <X className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-label="Out of place" />}
@@ -241,7 +247,7 @@ export function OrderList({ items, disabled, onMove, labelledBy }: Props) {
                     tabIndex={-1}
                     aria-label="Move up"
                     title="Move up"
-                    disabled={position === 0}
+                    disabled={shownPosition === 0}
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => move(position, position - 1)}
                     className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30"
@@ -253,7 +259,7 @@ export function OrderList({ items, disabled, onMove, labelledBy }: Props) {
                     tabIndex={-1}
                     aria-label="Move down"
                     title="Move down"
-                    disabled={position === items.length - 1}
+                    disabled={shownPosition === items.length - 1}
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => move(position, position + 1)}
                     className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30"

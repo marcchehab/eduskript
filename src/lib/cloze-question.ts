@@ -127,6 +127,35 @@ export function expandClozeGaps(markdown: string): string {
 }
 
 /**
+ * Preprocessing step after normalizeQuestionSpacing: put a blank line before
+ * the `</question>` of a cloze question when the line above is markdown text
+ * (not an `</answer>`). Without it the closing tag is parsed as inline HTML
+ * inside the last paragraph or list item, the HTML parser ignores an end tag
+ * there, and the question swallows the rest of the page. Only inserts blank
+ * lines, which preprocessMarkdown's lineMap supports. Fences are skipped.
+ */
+export function separateClozeClose(markdown: string): string {
+  if (!/type\s*=\s*["']?cloze/i.test(markdown)) return markdown
+  const out: string[] = []
+  let inFence = false
+  let cloze = false
+  for (const line of markdown.split('\n')) {
+    if (FENCE_RE.test(line)) inFence = !inFence
+    if (!inFence) {
+      const open = line.match(/<question(?=[\s>/])(?:[^>"']|"[^"]*"|'[^']*')*>/i)
+      if (open) cloze = isClozeTag(open[0])
+      if (cloze && /^[ \t]*<\/question\s*>/i.test(line)) {
+        const prev = out[out.length - 1]
+        if (prev !== undefined && prev.trim() !== '' && !/<\/answer\s*>\s*$/i.test(prev) && !open) out.push('')
+        cloze = false
+      }
+    }
+    out.push(line)
+  }
+  return out.join('\n')
+}
+
+/**
  * Accepted answers per gap from a cloze question's raw markdown body (the
  * text between `<question …>` and `</question>`), in gap order. Same scanner
  * as expandClozeGaps, so indices agree with the rendered gaps.

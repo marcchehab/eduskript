@@ -39,7 +39,7 @@ import { rehypeMarkdownChildren, rehypeCaptureRawRanges, rehypeMarkRawText } fro
 import { rehypeQuizFeedback } from './rehype-plugins/quiz-feedback'
 import { rehypeQuestionSteps } from './rehype-plugins/question-steps'
 import { rehypeClozeGaps } from './rehype-plugins/cloze-gaps'
-import { expandClozeGaps } from './cloze-question'
+import { expandClozeGaps, separateClozeClose } from './cloze-question'
 import { rehypeAllowPluginAttrs } from './rehype-plugins/plugin-attrs'
 import { rehypeColorClasses } from './rehype-plugins/color-classes'
 import { rehypeMathHtml } from './rehype-plugins/math-html'
@@ -517,7 +517,7 @@ function preprocessMarkdown(content: string, fileNames?: string[]): { text: stri
   // repairFileRefs is line-count-preserving too.
   // expandClozeGaps (cloze `{{…}}` → inert tokens) is line-count preserving too.
   const base = expandClozeGaps(repairFileRefs(expandSelfClosingTags(stripSlideDirectives(content)), fileNames))
-  const text = delimitContainerTags(normalizeQuestionSpacing(base))
+  const text = delimitContainerTags(separateClozeClose(normalizeQuestionSpacing(base)))
 
   const baseLines = base.split('\n')
   const procLines = text.split('\n')

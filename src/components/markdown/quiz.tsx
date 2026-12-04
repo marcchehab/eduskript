@@ -1434,6 +1434,7 @@ function QuestionInner({
             <OrderList
               labelledBy={prompt ? `${optionIdBase}-prompt` : undefined}
               disabled={locked || blank}
+              printBlank={blank}
               onMove={handleOrderMove}
               items={displayedOrder.map((id, position) => ({
                 id,
