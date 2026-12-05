@@ -1807,7 +1807,7 @@ function SyncedQuestion({
   )
 
   // Get teacher class context for progress bar
-  const { selectedClass, isTeacher } = useTeacherClass()
+  const { siteClass: selectedClass, isTeacher } = useTeacherClass()
 
   // In-exam graded view: teacher grading this student (show their answer +
   // editable score) or student reviewing their returned exam (read-only).

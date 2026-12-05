@@ -141,7 +141,7 @@ export function Geogebra({
   // the teacher's class tally / grading can read them, like quiz & SQL editors.
   const { data: savedData, updateData } = useSyncedUserData<GeogebraData>(pageId || '', componentId, null)
   const { isViewing: isViewingSnapshot, snapshot: studentSnapshot } = useStudentSnapshot(componentId)
-  const { selectedClass, isTeacher } = useTeacherClass()
+  const { siteClass: selectedClass, isTeacher } = useTeacherClass()
 
   // Refs so the once-registered GGB listeners read live values.
   const isViewingRef = useRef(isViewingSnapshot)

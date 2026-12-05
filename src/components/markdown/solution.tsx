@@ -82,7 +82,7 @@ export function Solution({ title, pageId, teacher = false, solutionId, children 
     null
   )
   const { isViewing: isViewingSnapshot } = useStudentSnapshot(componentId)
-  const { selectedClass, isTeacher } = useTeacherClass()
+  const { siteClass: selectedClass, isTeacher } = useTeacherClass()
   const tracked = !!(pageId && componentId) && !isViewingSnapshot
   const done = progress?.done === true
   const toggleOpen = () => {

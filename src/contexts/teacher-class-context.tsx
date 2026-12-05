@@ -61,6 +61,13 @@ interface TeacherClassContextValue {
   broadcastingPaused: boolean
   setBroadcastingPaused: (paused: boolean) => void
   viewMode: ViewMode
+  /**
+   * selectedClass, but only on a site the viewer owns (null elsewhere). The
+   * selection is global per browser; class data APIs (quiz-responses etc.)
+   * answer only for the site owner, so components that read class data must
+   * use this, not selectedClass.
+   */
+  siteClass: SelectedClass | null
   isTeacher: boolean
   isLoading: boolean
 }
@@ -261,6 +268,7 @@ export function TeacherClassProvider({ children }: { children: ReactNode }) {
         broadcastingPaused,
         setBroadcastingPaused,
         viewMode,
+        siteClass: siteAccess.isOwner ? selectedClass : null,
         isTeacher,
         isLoading: isLoading || status === 'loading',
       }}
@@ -286,6 +294,7 @@ export function useTeacherClass() {
       broadcastingPaused: false,
       setBroadcastingPaused: () => {},
       viewMode: 'my-view' as ViewMode,
+      siteClass: null,
       isTeacher: false,
       isLoading: false,
     }

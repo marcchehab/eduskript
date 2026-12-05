@@ -42,7 +42,7 @@ export function TeacherExamGrading({
   enabled: boolean
   children: React.ReactNode
 }) {
-  const { selectedStudent, selectedClass, isTeacher, setSelectedStudent } = useTeacherClass()
+  const { selectedStudent, siteClass: selectedClass, isTeacher, setSelectedStudent } = useTeacherClass()
   const studentId = enabled && isTeacher ? selectedStudent?.id ?? null : null
 
   // Preselect a student from ?student= (the grading-table link), once. The
