@@ -4,8 +4,7 @@ import { revalidateTag } from 'next/cache'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { CACHE_TAGS } from '@/lib/cached-queries'
-import { hydratePageLayoutItems } from '@/lib/page-layout'
-import { canPlaceSkript } from '@/lib/site-access'
+import { hydratePageLayoutItems, validatePersonalLayoutItems } from '@/lib/page-layout'
 import { invalidateStableLinks } from '@/lib/page-stable-link.server'
 
 /** Resolve a specific site owned by the user. Unlike the personal
@@ -106,38 +105,9 @@ export async function POST(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
-    // SECURITY: Validate that the user can place each item on their site.
-    // Collections must belong to the user's site; skripts must be accessible
-    // to the user (read access suffices — src/lib/site-access.ts canPlaceSkript).
-    const validatedItems: Array<{ id: string; type: string }> = []
-
-    for (const item of items) {
-      if (!item.id || !item.type) {
-        continue
-      }
-
-      if (item.type === 'collection') {
-        const collection = await prisma.collection.findFirst({
-          where: {
-            id: item.id,
-            siteId: site.id,
-          }
-        })
-        if (collection) {
-          validatedItems.push(item)
-        } else {
-          console.warn(`[Page Layout] User ${session.user.email} attempted to add collection ${item.id} without permission`)
-        }
-      } else if (item.type === 'skript') {
-        // Rule 3 (site scoping): read access (author OR viewer, or a page
-        // share) suffices to PLACE a skript; editing still needs 'author'.
-        if (await canPlaceSkript(session.user.id, item.id)) {
-          validatedItems.push(item)
-        } else {
-          console.warn(`[Page Layout] User ${session.user.email} attempted to add skript ${item.id} without permission`)
-        }
-      }
-    }
+    // SECURITY: collections must belong to this site; skripts must be
+    // accessible to the user (src/lib/page-layout.ts).
+    const validatedItems = await validatePersonalLayoutItems(site.id, session.user.id, items)
 
     const pageLayout = await prisma.pageLayout.upsert({
       where: { siteId: site.id },

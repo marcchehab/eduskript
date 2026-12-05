@@ -27,6 +27,8 @@ import { useCurrentSite } from '@/contexts/current-site-context'
 import { TeacherClassProvider } from '@/contexts/teacher-class-context'
 import { AdminToolbox } from './admin-toolbox'
 import { LockdownWatcher } from './lockdown-watcher'
+import { useClassSiteStructure } from '@/hooks/use-class-site-structure'
+import { resolveClassSiteSidebar, type ClassSiteSidebar } from '@/lib/class-site-sidebar'
 
 interface Teacher {
   name: string | null
@@ -86,6 +88,10 @@ interface PublicSiteLayoutProps {
   // the layout falls back to collections-first then root skripts (preserves
   // the legacy two-section behavior for callers that haven't migrated).
   sidebarItems?: SidebarItem[]
+  /** All class-site structures of this site (src/lib/sidebar-items.ts →
+   *  getTeacherSidebarData), compact refs into `sidebarItems`
+   *  (src/lib/class-site-sidebar.ts). Teacher sites in full sidebar mode only. */
+  classSites?: ClassSiteSidebar[]
   children: React.ReactNode
   currentPath?: string
   fullSiteStructure?: SiteStructure[] // Full site structure when sidebarBehavior is "full"
@@ -147,6 +153,7 @@ export function PublicSiteLayout({
   siteStructure,
   rootSkripts = [],
   sidebarItems,
+  classSites,
   children,
   currentPath: currentPathProp,
   fullSiteStructure,
@@ -210,8 +217,30 @@ export function PublicSiteLayout({
     return undefined
   }, [siteStructure, rootSkripts, paramSkriptSlug, paramPageSlug])
 
-  const { pageId: reportedPageId } = useCurrentSite()
+  const { pageId: reportedPageId, siteId: currentSiteId } = useCurrentSite()
   const pageId = pageIdProp ?? currentPage?.id ?? reportedPageId ?? undefined
+
+  // Class Site (src/lib/class-sites.ts): for a logged-in student whose class
+  // has its own structure, the sidebar is swapped client-side after mount
+  // (structures from the classSites prop, the choice from the hook).
+  // Only navigation changes — currentPage/pageId above keep using the
+  // server-provided structure. Both route families mount this component
+  // inside CurrentSiteProvider, so custom domains and eduskript.org/<slug>
+  // behave the same.
+  const classSiteStructure = useClassSiteStructure(currentSiteId, classSites)
+  // Class sites come as refs into the default sidebar (sidebarItems prop).
+  const classSiteItems = useMemo(
+    () => (classSiteStructure ? resolveClassSiteSidebar(classSiteStructure, sidebarItems ?? []) : undefined),
+    [classSiteStructure, sidebarItems],
+  )
+  const navStructure = useMemo(
+    () => classSiteItems?.flatMap(i => (i.kind === 'collection' ? [i.data] : [])) ?? siteStructure,
+    [classSiteItems, siteStructure],
+  )
+  const navRootSkripts = useMemo(
+    () => classSiteItems?.flatMap(i => (i.kind === 'skript' ? [i.data] : [])) ?? rootSkripts,
+    [classSiteItems, rootSkripts],
+  )
   const hideSidebar = hideSidebarProp ?? currentPage?.pageType === 'exam'
 
   // Unified, site-builder-ordered sidebar list. When the server provides
@@ -227,7 +256,7 @@ export function PublicSiteLayout({
     const structure = sidebarBehavior === 'full' && fullSiteStructure
       ? fullSiteStructure
       : siteStructure
-    const base: SidebarItem[] = sidebarItems ?? [
+    const base: SidebarItem[] = classSiteItems ?? sidebarItems ?? [
       ...structure.map(c => ({ kind: 'collection' as const, data: c })),
       ...rootSkripts.map(s => ({ kind: 'skript' as const, data: s })),
     ]
@@ -243,7 +272,7 @@ export function PublicSiteLayout({
       }
     }
     return []
-  }, [sidebarItems, siteStructure, fullSiteStructure, rootSkripts, sidebarBehavior, paramSkriptSlug])
+  }, [classSiteItems, sidebarItems, siteStructure, fullSiteStructure, rootSkripts, sidebarBehavior, paramSkriptSlug])
 
   // Base prefix for nav URLs. routePrefix is the full internal server path;
   // we strip whatever the proxy prepended for the current hostname so links
@@ -371,24 +400,27 @@ export function PublicSiteLayout({
     
     const newExpandedSkripts = [...expandedSkripts]
     let hasChanges = false
-    
-    siteStructure.forEach(collection => {
-      collection.skripts.forEach(skript => {
-        const hasCurrentPage = skript.pages.some(page =>
-          currentPath === `/${skript.slug}/${page.slug}`
-        )
-        if (hasCurrentPage && !newExpandedSkripts.includes(skript.id)) {
-          newExpandedSkripts.push(skript.id)
-          hasChanges = true
-        }
-      })
+
+    // navStructure/navRootSkripts: the class-site structure when one applies,
+    // so the current skript also auto-expands in a swapped sidebar.
+    const skripts = [
+      ...navStructure.flatMap(collection => collection.skripts),
+      ...navRootSkripts,
+    ]
+    skripts.forEach(skript => {
+      const hasCurrentPage = skript.pages.some(page =>
+        currentPath === `/${skript.slug}/${page.slug}`
+      )
+      if (hasCurrentPage && !newExpandedSkripts.includes(skript.id)) {
+        newExpandedSkripts.push(skript.id)
+        hasChanges = true
+      }
     })
 
     if (hasChanges) {
-       
       setExpandedSkripts(newExpandedSkripts)
     }
-  }, [currentPath, isInitialized, expandedSkripts, siteStructure])
+  }, [currentPath, isInitialized, expandedSkripts, navStructure, navRootSkripts])
 
   // Persist expanded collections to localStorage
   useEffect(() => {
@@ -670,6 +702,15 @@ export function PublicSiteLayout({
             ) : (
               /* Full navigation when expanded */
               <nav className="space-y-2">
+              {classSiteStructure && (
+                <div
+                  className="text-xs text-muted-foreground"
+                  data-testid="class-site-label"
+                  title="Your class has its own structure on this site"
+                >
+                  {classSiteStructure.name}
+                </div>
+              )}
               {/* displaySidebarItems interleaves collections and root skripts
                   in site-builder order. No "Individual Skripts" grouping —
                   root skripts render as standalone items between collections,

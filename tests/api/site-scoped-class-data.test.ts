@@ -29,7 +29,7 @@ const mocks = vi.hoisted(() => ({
     frontPage: { findUnique: vi.fn() },
     skript: { findUnique: vi.fn() },
     collectionSkript: { count: vi.fn() },
-    pageLayout: { findUnique: vi.fn() },
+    pageLayoutItem: { findMany: vi.fn() },
     userData: { findMany: vi.fn(), findFirst: vi.fn() },
     userDataCheckpoint: { create: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() },
     examSession: { findUnique: vi.fn() },
@@ -97,9 +97,10 @@ beforeEach(() => {
       : null,
   )
   p.collectionSkript.count.mockResolvedValue(0)
-  p.pageLayout.findUnique.mockImplementation(async ({ where }: { where: { siteId: string } }) =>
-    where.siteId === 'site-a' || where.siteId === 'site-org' ? { items: [{ type: 'skript', contentId: 'skript-1' }] } : { items: [] },
-  )
+  p.pageLayoutItem.findMany.mockImplementation(async ({ where }: { where: { pageLayout: { OR: [{ siteId: string }] } } }) => {
+    const siteId = where.pageLayout.OR[0].siteId
+    return siteId === 'site-a' || siteId === 'site-org' ? [{ type: 'skript', contentId: 'skript-1' }] : []
+  })
   p.$transaction.mockImplementation(async (ops: unknown[]) => Promise.all(ops))
   p.userDataCheckpoint.create.mockImplementation(async (args: { data: unknown }) => ({ id: 'cp-1', ...(args.data as object) }))
   p.userDataCheckpoint.findMany.mockResolvedValue([])

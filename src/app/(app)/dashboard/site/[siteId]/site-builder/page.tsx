@@ -1,4 +1,5 @@
-import { SiteBuilderInterface } from '@/components/dashboard/site-builder-interface'
+import { Suspense } from 'react'
+import { SiteBuilderWithClassSites } from '@/components/dashboard/class-sites-panel'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { notFound, redirect } from 'next/navigation'
@@ -45,14 +46,16 @@ export default async function SiteScopedSiteBuilderPage({
         </p>
       </div>
 
-      <SiteBuilderInterface
-        context={{
-          type: 'user',
-          siteId: site.id,
-          siteSlug: site.slug,
-          customDomain: site.teacherCustomDomains[0]?.domain ?? null,
-        }}
-      />
+      <Suspense>
+        <SiteBuilderWithClassSites
+          context={{
+            type: 'user',
+            siteId: site.id,
+            siteSlug: site.slug,
+            customDomain: site.teacherCustomDomains[0]?.domain ?? null,
+          }}
+        />
+      </Suspense>
     </div>
   )
 }

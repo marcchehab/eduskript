@@ -238,57 +238,7 @@ export const getFullSiteStructure = (teacherId: string, pageSlug: string) =>
       })
 
       const layoutCollectionIds = pageLayout?.items.map(item => item.contentId) || []
-
-      // Only fetch collections that are in the page layout
-      if (layoutCollectionIds.length === 0) {
-        return []
-      }
-
-      const collections = await prisma.collection.findMany({
-        where: {
-          id: { in: layoutCollectionIds },
-          site: { userId: teacherId },
-        },
-        select: {
-          id: true,
-          title: true,
-          accentColor: true,
-          updatedAt: true,
-          collectionSkripts: {
-            where: {
-              skript: { isPublished: true, isUnlisted: false }
-            },
-            include: {
-              skript: {
-                include: {
-                  frontPage: { select: { id: true } },
-                  pages: {
-                    where: { isPublished: true, isUnlisted: false },
-                    orderBy: { order: 'asc' },
-                    select: {
-                      id: true,
-                      title: true,
-                      slug: true,
-                      isPublished: true,
-                      order: true
-                    }
-                  }
-                }
-              }
-            },
-            orderBy: { order: 'asc' }
-          }
-        }
-      })
-
-      // Sort collections by page layout order
-      const sortedCollections = [...collections].sort((a, b) => {
-        const aIndex = layoutCollectionIds.indexOf(a.id)
-        const bIndex = layoutCollectionIds.indexOf(b.id)
-        return aIndex - bIndex
-      })
-
-      return buildSiteStructure(sortedCollections, { onlyPublished: true })
+      return buildCollectionsStructure(teacherId, layoutCollectionIds)
     },
     [`full-site-structure-${pageSlug}`],
     {
@@ -296,6 +246,68 @@ export const getFullSiteStructure = (teacherId: string, pageSlug: string) =>
       revalidate: false,
     }
   )()
+
+/**
+ * Published SiteStructure for the given layout collection ids, in that order.
+ * Only collections owned by one of the teacher's sites are returned. UNCACHED —
+ * getFullSiteStructure wraps it for the default layout; class-site layouts
+ * (src/lib/class-sites.ts) call it directly per request.
+ */
+export async function buildCollectionsStructure(
+  teacherId: string,
+  layoutCollectionIds: string[]
+): Promise<SiteStructure[]> {
+  // Only fetch collections that are in the page layout
+  if (layoutCollectionIds.length === 0) {
+    return []
+  }
+
+  const collections = await prisma.collection.findMany({
+    where: {
+      id: { in: layoutCollectionIds },
+      site: { userId: teacherId },
+    },
+    select: {
+      id: true,
+      title: true,
+      accentColor: true,
+      updatedAt: true,
+      collectionSkripts: {
+        where: {
+          skript: { isPublished: true, isUnlisted: false }
+        },
+        include: {
+          skript: {
+            include: {
+              frontPage: { select: { id: true } },
+              pages: {
+                where: { isPublished: true, isUnlisted: false },
+                orderBy: { order: 'asc' },
+                select: {
+                  id: true,
+                  title: true,
+                  slug: true,
+                  isPublished: true,
+                  order: true
+                }
+              }
+            }
+          }
+        },
+        orderBy: { order: 'asc' }
+      }
+    }
+  })
+
+  // Sort collections by page layout order
+  const sortedCollections = [...collections].sort((a, b) => {
+    const aIndex = layoutCollectionIds.indexOf(a.id)
+    const bIndex = layoutCollectionIds.indexOf(b.id)
+    return aIndex - bIndex
+  })
+
+  return buildSiteStructure(sortedCollections, { onlyPublished: true })
+}
 
 /**
  * Get published page content - cached
@@ -409,124 +421,134 @@ export const getTeacherByUsernameDeduped = getTeacherByPageSlugDeduped
  */
 export const getTeacherHomepageContent = (teacherId: string, pageSlug: string, pageLayoutItems: Array<{ type: string; contentId: string }>) =>
   unstable_cache(
-    async () => {
-      const collections: Array<{
-        id: string
-        title: string
-        accentColor: string | null
-        skripts: Array<{
-          id: string
-          title: string
-          slug: string
-          pages: Array<{ id: string; title: string; slug: string }>
-        }>
-      }> = []
-
-      const rootSkripts: Array<{
-        id: string
-        title: string
-        description: string | null
-        slug: string
-        collection: { title: string }
-        pages: Array<{ id: string; title: string; slug: string }>
-      }> = []
-
-      const collectionIds = pageLayoutItems.filter(i => i.type === 'collection').map(i => i.contentId)
-      const skriptIds = pageLayoutItems.filter(i => i.type === 'skript').map(i => i.contentId)
-
-      const [fetchedCollections, fetchedSkripts] = await Promise.all([
-        collectionIds.length
-          ? prisma.collection.findMany({
-              where: {
-                id: { in: collectionIds },
-                site: { userId: teacherId }
-              },
-              include: {
-                collectionSkripts: {
-                  where: { skript: { isPublished: true, isUnlisted: false } },
-                  include: {
-                    skript: {
-                      include: {
-                        frontPage: { select: { id: true } },
-                        pages: {
-                          where: { isPublished: true, isUnlisted: false },
-                          orderBy: { order: 'asc' },
-                          select: { id: true, title: true, slug: true }
-                        }
-                      }
-                    }
-                  },
-                  orderBy: { order: 'asc' }
-                }
-              }
-            })
-          : [],
-        skriptIds.length
-          ? prisma.skript.findMany({
-              where: {
-                id: { in: skriptIds },
-                isPublished: true,
-                isUnlisted: false,
-                // No authorship filter (bughunt #16/#36): the layout item IS
-                // the placement, and placing already required read access
-                // (SkriptAuthor author/viewer — site-access.ts canPlaceSkript).
-              },
-              include: {
-                collectionSkripts: { include: { collection: true } },
-                pages: {
-                  where: { isPublished: true, isUnlisted: false },
-                  orderBy: { order: 'asc' },
-                  select: { id: true, title: true, slug: true }
-                }
-              }
-            })
-          : [],
-      ])
-
-      const collectionById = new Map(fetchedCollections.map(c => [c.id, c]))
-      const skriptById = new Map(fetchedSkripts.map(s => [s.id, s]))
-
-      for (const item of pageLayoutItems) {
-        if (item.type === 'collection') {
-          const collection = collectionById.get(item.contentId)
-          if (!collection) continue
-          collections.push({
-            id: collection.id,
-            title: collection.title,
-            accentColor: collection.accentColor,
-            skripts: collection.collectionSkripts.map((cs, index) => ({
-              id: cs.skript.id,
-              title: cs.skript.title,
-              slug: cs.skript.slug,
-              order: cs.order ?? index,
-              pages: cs.skript.pages
-            }))
-          })
-        } else if (item.type === 'skript') {
-          const skript = skriptById.get(item.contentId)
-          if (!skript) continue
-          const firstCollection = skript.collectionSkripts[0]?.collection
-          rootSkripts.push({
-            id: skript.id,
-            title: skript.title,
-            description: skript.description,
-            slug: skript.slug,
-            collection: firstCollection
-              ? { title: firstCollection.title }
-              : { title: 'Uncategorized' },
-            pages: skript.pages
-          })
-        }
-      }
-
-      return { collections, rootSkripts }
-    },
+    async () => buildHomepageContent(teacherId, pageLayoutItems),
     [`teacher-homepage-${pageSlug}`],
     {
       tags: [CACHE_TAGS.teacherContent(pageSlug)],
       revalidate: false,
     }
   )()
+
+/**
+ * Collections + root skripts (published) for the given layout items, in
+ * layout order. UNCACHED — getTeacherHomepageContent wraps it for the default
+ * layout; class-site layouts (src/lib/class-sites.ts) call it per request.
+ */
+export async function buildHomepageContent(
+  teacherId: string,
+  pageLayoutItems: Array<{ type: string; contentId: string }>
+) {
+  const collections: Array<{
+    id: string
+    title: string
+    accentColor: string | null
+    skripts: Array<{
+      id: string
+      title: string
+      slug: string
+      pages: Array<{ id: string; title: string; slug: string }>
+    }>
+  }> = []
+
+  const rootSkripts: Array<{
+    id: string
+    title: string
+    description: string | null
+    slug: string
+    collection: { title: string }
+    pages: Array<{ id: string; title: string; slug: string }>
+  }> = []
+
+  const collectionIds = pageLayoutItems.filter(i => i.type === 'collection').map(i => i.contentId)
+  const skriptIds = pageLayoutItems.filter(i => i.type === 'skript').map(i => i.contentId)
+
+  const [fetchedCollections, fetchedSkripts] = await Promise.all([
+    collectionIds.length
+      ? prisma.collection.findMany({
+          where: {
+            id: { in: collectionIds },
+            site: { userId: teacherId }
+          },
+          include: {
+            collectionSkripts: {
+              where: { skript: { isPublished: true, isUnlisted: false } },
+              include: {
+                skript: {
+                  include: {
+                    frontPage: { select: { id: true } },
+                    pages: {
+                      where: { isPublished: true, isUnlisted: false },
+                      orderBy: { order: 'asc' },
+                      select: { id: true, title: true, slug: true }
+                    }
+                  }
+                }
+              },
+              orderBy: { order: 'asc' }
+            }
+          }
+        })
+      : [],
+    skriptIds.length
+      ? prisma.skript.findMany({
+          where: {
+            id: { in: skriptIds },
+            isPublished: true,
+            isUnlisted: false,
+            // No authorship filter (bughunt #16/#36): the layout item IS
+            // the placement, and placing already required read access
+            // (SkriptAuthor author/viewer — site-access.ts canPlaceSkript).
+          },
+          include: {
+            collectionSkripts: { include: { collection: true } },
+            pages: {
+              where: { isPublished: true, isUnlisted: false },
+              orderBy: { order: 'asc' },
+              select: { id: true, title: true, slug: true }
+            }
+          }
+        })
+      : [],
+  ])
+
+  const collectionById = new Map(fetchedCollections.map(c => [c.id, c]))
+  const skriptById = new Map(fetchedSkripts.map(s => [s.id, s]))
+
+  for (const item of pageLayoutItems) {
+    if (item.type === 'collection') {
+      const collection = collectionById.get(item.contentId)
+      if (!collection) continue
+      collections.push({
+        id: collection.id,
+        title: collection.title,
+        accentColor: collection.accentColor,
+        skripts: collection.collectionSkripts.map((cs, index) => ({
+          id: cs.skript.id,
+          title: cs.skript.title,
+          slug: cs.skript.slug,
+          order: cs.order ?? index,
+          pages: cs.skript.pages
+        }))
+      })
+    } else if (item.type === 'skript') {
+      const skript = skriptById.get(item.contentId)
+      if (!skript) continue
+      const firstCollection = skript.collectionSkripts[0]?.collection
+      rootSkripts.push({
+        id: skript.id,
+        title: skript.title,
+        description: skript.description,
+        slug: skript.slug,
+        collection: firstCollection
+          ? { title: firstCollection.title }
+          : { title: 'Uncategorized' },
+        pages: skript.pages
+      })
+    }
+  }
+
+  return { collections, rootSkripts }
+}
 
 /**
  * Get skript for preview (including unpublished) by unique slug.

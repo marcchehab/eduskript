@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Checkbox } from '@/components/ui/checkbox'
 import { NicknameLoginForm } from '@/components/auth/nickname-login-form'
 import { Users, CheckCircle, AlertCircle, Loader2, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { clearClassSiteChoiceCache } from '@/hooks/use-class-site-structure'
 
 interface ClassInfo {
   name: string
@@ -90,6 +91,8 @@ export default function JoinClassPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ identityConsent })
       })
+      // Class membership decides the class-site sidebar (use-class-site-structure.ts).
+      clearClassSiteChoiceCache()
 
       const data = await response.json()
 

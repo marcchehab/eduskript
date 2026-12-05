@@ -199,6 +199,7 @@ export default async function OrgTeacherContentPage({ params }: PageProps) {
       teacher={teacherData}
       siteStructure={siteStructure}
       sidebarItems={sidebarData?.sidebarItems}
+      classSites={sidebarData?.classSites}
       fullSiteStructure={sidebarData?.fullSiteStructure}
       currentPath={currentPath}
       sidebarBehavior={(teacherSite?.sidebarBehavior as 'contextual' | 'full') || 'full'}

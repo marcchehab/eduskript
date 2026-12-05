@@ -9,6 +9,8 @@ import { AlertDialogModal } from '@/components/ui/alert-dialog-modal'
 import { useAlertDialog } from '@/hooks/use-alert-dialog'
 import { useRealtimeEvents } from '@/hooks/use-realtime-events'
 import { Users, BookOpen, ShieldCheck, LogOut } from 'lucide-react'
+import { ClassSiteChoice } from '@/components/dashboard/class-site-choice'
+import { clearClassSiteChoiceCache } from '@/hooks/use-class-site-structure'
 
 interface JoinRequest {
   classId: string
@@ -101,6 +103,8 @@ export default function MyClassesPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ identityConsent: true })
       })
+      // Class membership decides the class-site sidebar (use-class-site-structure.ts).
+      clearClassSiteChoiceCache()
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({ error: 'Unknown error' }))
@@ -126,6 +130,7 @@ export default function MyClassesPage() {
           const response = await fetch(`/api/classes/${classId}/leave`, {
             method: 'DELETE'
           })
+          clearClassSiteChoiceCache()
 
           if (!response.ok) {
             const errorData = await response.json().catch(() => ({ error: 'Unknown error' }))
@@ -265,6 +270,7 @@ export default function MyClassesPage() {
             ))}
           </div>
         )}
+        <ClassSiteChoice />
         <AlertDialogModal
           open={alert.open}
           onOpenChange={alert.setOpen}

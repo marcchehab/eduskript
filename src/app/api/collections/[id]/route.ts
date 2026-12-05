@@ -20,9 +20,14 @@ async function revalidateCollectionPages(collectionId: string) {
     where: { items: { some: { type: 'collection', contentId: collectionId } } },
     select: {
       site: { select: { slug: true, userId: true, organizationId: true } },
+      // Class-site layouts have no site of their own; their structures are
+      // cached under the parent site's teacherContent tag (sidebar-items.ts).
+      classSite: { select: { site: { select: { slug: true, userId: true, organizationId: true } } } },
     },
   })
-  for (const { site } of layouts) {
+  for (const layout of layouts) {
+    const site = layout.site ?? layout.classSite?.site
+    if (!site) continue
     if (site.organizationId) {
       revalidateTag(CACHE_TAGS.organization(site.slug), { expire: 0 })
       revalidateTag(CACHE_TAGS.orgContent(site.slug), { expire: 0 })

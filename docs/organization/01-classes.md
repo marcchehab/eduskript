@@ -120,6 +120,29 @@ This means:
 
 ---
 
+## Class Sites: a different structure per class
+
+Teaching the same subject at different levels? A **Class Site** gives some of your classes their own sidebar on your site — other collections, other skripts, another order — while the URL stays the same.
+
+1. **Dashboard → Site Builder**. The structure at the top is your **default structure**.
+2. Below it, under **Class Sites**, enter a name (e.g. «4a Basics») and click **Add class site**. It starts as a copy of the default structure.
+3. Click **Edit structure** (or pick it in the **Editing:** bar at the top) and build it exactly like the default one: drag collections and skripts from the library, reorder, remove.
+4. Tick the classes that should see it.
+
+What students see:
+
+- **Logged-in students** of an assigned class see the class site's sidebar. Everyone else — visitors, students of other classes, you — sees the default structure.
+- **A class has at most one class site.** Ticking a class that already belongs to another class site moves it.
+- **A student in several classes** with different class sites gets the first one in your Class Sites list (use the arrows to reorder). They can switch under **My Classes → Site structure**; the choice is saved.
+- **Only the sidebar differs.** The frontpage, page URLs, annotations, answers and exams are the same for all classes.
+- **Nothing is hidden.** A page that is not in a student's class site still opens by its URL. A skript that only a class site shows is also reachable by URL for everyone — it just isn't in the default sidebar. If something must stay closed, keep it unpublished or make it an exam.
+- **Collections are shared.** A class site lists collections, not copies: adding a skript to a collection changes it in every structure that shows the collection. For a different selection, create a separate collection.
+
+> [!note] First paint
+> The public page is cached and the same for everyone, so a student briefly sees the default sidebar before their class structure loads.
+
+---
+
 ## Archiving classes
 
 At semester end, archive a class to:
@@ -145,3 +168,5 @@ To fully delete a class (and all its student work), use **Class settings → Del
 | See a student's work | Click the student in the roster |
 | Regenerate the code | Class settings → Regenerate invite code |
 | Archive at semester end | Class settings → Archive |
+| Give a class its own structure | Site Builder → Class Sites |
+| Pick a structure as a student | My Classes → Site structure |

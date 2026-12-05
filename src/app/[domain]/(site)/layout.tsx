@@ -46,7 +46,7 @@ export default async function DomainLayout({ params, children }: DomainLayoutPro
   // sidebarBehavior as full (matches the Prisma default and the fallback
   // passed to PublicSiteLayout below).
   const effectiveSidebarBehavior = teacher.sidebarBehavior || 'full'
-  const { sidebarItems, fullSiteStructure, rootSkripts } =
+  const { sidebarItems, fullSiteStructure, rootSkripts, classSites } =
     await getTeacherSidebarData(teacher.id, domain)
 
   const teacherForLayout = {
@@ -71,6 +71,7 @@ export default async function DomainLayout({ params, children }: DomainLayoutPro
         siteStructure={fullSiteStructure}
         rootSkripts={rootSkripts}
         sidebarItems={sidebarItems}
+        classSites={effectiveSidebarBehavior === 'full' ? classSites : undefined}
         sidebarBehavior={effectiveSidebarBehavior as 'contextual' | 'full'}
         theme={teacher.theme}
       >

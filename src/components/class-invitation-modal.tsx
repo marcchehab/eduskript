@@ -12,6 +12,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { clearClassSiteChoiceCache } from '@/hooks/use-class-site-structure'
 
 interface Invitation {
   classId: string
@@ -82,6 +83,8 @@ export function ClassInvitationModal() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ identityConsent: true }),
       })
+      // Class membership decides the class-site sidebar (use-class-site-structure.ts).
+      clearClassSiteChoiceCache()
       if (res.ok || (await res.json()).alreadyMember) {
         advance()
       }

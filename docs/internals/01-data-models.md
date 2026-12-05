@@ -252,6 +252,10 @@ model PageLayoutItem {
 
 Structures what appears on a user's public landing page, and in what order.
 
+### Class Sites
+
+`ClassSite` (belongs to a personal `Site`) owns a second `PageLayout` via `PageLayout.classSiteId` — exactly one of `siteId` / `classSiteId` is set. `Class.classSiteId` (nullable) assigns a class to at most one class site. `ClassSiteChoice (userId, siteId, classSiteId?)` stores a student's pick under «My Classes». Only the sidebar changes: URLs, frontpage and all `siteId`-scoped data stay the parent site's. Class-site layout items count as placement on the parent site (`src/lib/site-access.ts`). Selection rule, rendering and limits: `src/lib/class-sites.ts`.
+
 ---
 
 ## Organizations

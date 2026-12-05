@@ -3,6 +3,7 @@ import { prisma } from './prisma'
 import { CACHE_TAGS } from './cached-queries'
 import { invalidateStableLinks } from './page-stable-link.server'
 import { canEditSite, checkSkriptPermissions, type OrgRole } from './permissions'
+import { canPlaceSkript } from './site-access'
 
 /**
  * Append a collection or skript to a site's sidebar layout if it isn't already
@@ -197,4 +198,37 @@ export async function hydratePageLayoutItems(
     hydrated.flatMap(i => (i.type === 'collection' ? i.skripts.map(s => s.id) : []))
   )
   return hydrated.filter(i => i.type !== 'skript' || !skriptsInCollections.has(i.id))
+}
+
+/**
+ * SECURITY filter for a personal site's layout save (default layout and class
+ * site layouts alike): collections must belong to the site; skripts must be
+ * accessible to the user (read access suffices — site-access.ts
+ * canPlaceSkript). Invalid entries are dropped (and logged), not rejected.
+ * O(n) queries, one per item.
+ */
+export async function validatePersonalLayoutItems(
+  siteId: string,
+  userId: string,
+  items: unknown[]
+): Promise<Array<{ id: string; type: string }>> {
+  const validated: Array<{ id: string; type: string }> = []
+  for (const raw of items) {
+    const item = raw as { id?: unknown; type?: unknown }
+    if (typeof item?.id !== 'string' || typeof item?.type !== 'string') continue
+    if (item.type === 'collection') {
+      const collection = await prisma.collection.findFirst({
+        where: { id: item.id, siteId },
+        select: { id: true },
+      })
+      if (collection) validated.push({ id: item.id, type: item.type })
+      else console.warn(`[Page Layout] User ${userId} attempted to add collection ${item.id} without permission`)
+    } else if (item.type === 'skript') {
+      // Rule 3 (site scoping): read access (author OR viewer) suffices to
+      // PLACE a skript; editing still needs 'author'.
+      if (await canPlaceSkript(userId, item.id)) validated.push({ id: item.id, type: item.type })
+      else console.warn(`[Page Layout] User ${userId} attempted to add skript ${item.id} without permission`)
+    }
+  }
+  return validated
 }

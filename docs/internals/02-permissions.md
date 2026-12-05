@@ -124,6 +124,10 @@ const page = await prisma.page.findUnique({
 const isPublic = page?.isPublished && page?.skript?.isPublished
 ```
 
+### Class Sites do not restrict access
+
+A Class Site (`src/lib/class-sites.ts`) only swaps the sidebar for logged-in members of its classes; it grants and withholds nothing. Pages outside a student's class site stay reachable by URL, and a skript placed only in a class site is public by URL like any placed, published skript. Management (`/api/sites/[siteId]/class-sites/**`) is limited to the personal site's owner — no admin bypass, no org sites; assigned classes must be the owner's own.
+
 ## Admin Override
 
 Admins (`isAdmin: true`) can access everything:

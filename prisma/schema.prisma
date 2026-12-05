@@ -243,6 +243,9 @@ model User {
   forkedPages     Page[]           @relation("ForkedPages")
   pluginTemplates PluginTemplate[]
 
+  // Student's chosen class-site structure per site (src/lib/class-sites.ts)
+  classSiteChoices ClassSiteChoice[]
+
   @@unique([oauthProvider, oauthProviderId]) // Students identified by OAuth provider
   @@unique([nicknameClassId, nickname])
   @@map("users")
@@ -298,9 +301,55 @@ model Site {
   // Slugs this site used before a rename (src/lib/site-slugs.ts)
   slugAliases          SiteSlugAlias[]
   teacherCustomDomains TeacherCustomDomain[]
+  // Alternative sidebar structures for some of the owner's classes
+  // (src/lib/class-sites.ts). Personal sites only — org sites have no classes.
+  classSites           ClassSite[]
+  classSiteChoices     ClassSiteChoice[]
 
   @@index([userId])
   @@map("sites")
+}
+
+// A Class Site is an alternative sidebar structure (its own PageLayout) of a
+// Site, shown to logged-in members of the classes assigned to it. It is NOT a
+// separate Site: URLs, annotations, answers and every other siteId-scoped row
+// stay those of the parent site. Logic + selection rule: src/lib/class-sites.ts.
+model ClassSite {
+  id        String   @id @default(cuid())
+  siteId    String   @map("site_id")
+  name      String
+  // Position in the teacher's Site Builder list. A student whose classes map
+  // to several class sites gets the lowest-order one unless they chose another.
+  order     Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  site       Site              @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  pageLayout PageLayout?
+  classes    Class[]
+  choices    ClassSiteChoice[]
+
+  @@index([siteId])
+  @@map("class_sites")
+}
+
+// A student's explicit pick of which structure to see on a site (under
+// «My Classes»). classSiteId null = the site's default structure. Without a
+// row the first matching class site (by ClassSite.order) applies.
+model ClassSiteChoice {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  siteId      String   @map("site_id")
+  classSiteId String?  @map("class_site_id")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  site      Site       @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  classSite ClassSite? @relation(fields: [classSiteId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, siteId])
+  @@index([classSiteId])
+  @@map("class_site_choices")
 }
 
 model Collection {
@@ -619,15 +668,20 @@ model Collaboration {
 
 // Page layout for user's public page
 model PageLayout {
-  id        String           @id @default(cuid())
-  // Single unified layout table keyed on Site. User-page and org-page
-  // layouts both live here; the polymorphism is handled by Site.
-  siteId    String           @unique @map("site_id")
-  items     PageLayoutItem[]
-  createdAt DateTime         @default(now()) @map("created_at")
-  updatedAt DateTime         @updatedAt @map("updated_at")
+  id          String           @id @default(cuid())
+  // Exactly one of {siteId, classSiteId} is set (same pattern as FrontPage).
+  // siteId: a site's default structure (user-page and org-page layouts both
+  // live here; the polymorphism is handled by Site). classSiteId: the
+  // alternative structure of a Class Site — its items also count as placed on
+  // the class site's parent site (src/lib/site-access.ts).
+  siteId      String?          @unique @map("site_id")
+  classSiteId String?          @unique @map("class_site_id")
+  items       PageLayoutItem[]
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
 
-  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  site      Site?      @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  classSite ClassSite? @relation(fields: [classSiteId], references: [id], onDelete: Cascade)
 
   @@map("page_layouts")
 }
@@ -707,6 +761,9 @@ model Class {
   // Students without email join via /join/<code> with nickname + password
   // (src/lib/nickname-login.ts). Only offered together with allowAnonymous.
   nicknameLogin  Boolean   @default(false) @map("nickname_login")
+  // Alternative sidebar structure for this class's members (at most one per
+  // class by construction; null = the site's default). src/lib/class-sites.ts
+  classSiteId    String?   @map("class_site_id")
   // Archived (src/lib/exam-records.ts): read-only, hidden from class pickers
   // and students, its exams copied into ExamRecord. null = active.
   archivedAt     DateTime? @map("archived_at")
@@ -723,8 +780,10 @@ model Class {
   pageUnlocks           PageUnlock[]           @relation("ClassUnlocks") // Pages unlocked for this class
   examStates            ExamState[]            @relation("ClassExamStates") // Exam states per class
   nicknameStudents      User[]                 @relation("NicknameStudents")
+  classSite             ClassSite?             @relation(fields: [classSiteId], references: [id], onDelete: SetNull)
 
   @@index([teacherId])
+  @@index([classSiteId])
   @@index([inviteCode])
   @@index([isImplicit])
   @@map("classes")

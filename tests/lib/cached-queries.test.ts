@@ -45,6 +45,9 @@ vi.mock('@/lib/prisma', () => ({
       findFirst: vi.fn(),
       findUnique: vi.fn(),
     },
+    pageLayoutItem: {
+      findMany: vi.fn(),
+    },
     organizationMember: {
       findMany: vi.fn(),
     },
@@ -65,6 +68,7 @@ import {
 describe('cached-queries', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(prisma.pageLayoutItem.findMany).mockResolvedValue([])
   })
 
   describe('CACHE_TAGS', () => {
@@ -208,12 +212,10 @@ describe('cached-queries', () => {
     })
 
     it('only matches skripts PLACED on the site (site scoping), not by authorship', async () => {
-      vi.mocked(prisma.pageLayout.findUnique).mockResolvedValue({
-        items: [
+      vi.mocked(prisma.pageLayoutItem.findMany).mockResolvedValue([
           { type: 'skript', contentId: 'root-skript' },
           { type: 'collection', contentId: 'layout-col' },
-        ],
-      } as never)
+        ] as never)
       vi.mocked(prisma.skript.findFirst).mockResolvedValue(null)
 
       await getPublishedPage('site-1', 'algebra', 'intro', 'john')
@@ -472,9 +474,7 @@ describe('getOrgPublishedPage - Access Control', () => {
 
   it('only queries skripts placed on the org site (site scoping)', async () => {
     vi.mocked(prisma.site.findUnique).mockResolvedValue({ id: 'site-org-1' } as never)
-    vi.mocked(prisma.pageLayout.findUnique).mockResolvedValue({
-      items: [{ type: 'collection', contentId: 'tutorial-collection' }],
-    } as never)
+    vi.mocked(prisma.pageLayoutItem.findMany).mockResolvedValue([{ type: 'collection', contentId: 'tutorial-collection' }] as never)
     vi.mocked(prisma.skript.findMany).mockResolvedValue([])
 
     const result = await getOrgPublishedPage('org-1', 'my-org', 'secret-skript', 'page')

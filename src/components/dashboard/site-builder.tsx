@@ -53,6 +53,8 @@ interface SiteBuilderContext {
   organizationId?: string;
   // For type 'user': the specific site new collections should attach to.
   siteId?: string;
+  // Set when the builder edits a Class Site's structure (title + hint only).
+  classSiteName?: string;
 }
 
 interface SiteBuilderProps {
@@ -136,7 +138,7 @@ export function SiteBuilder({
         <div className="flex items-center justify-between">
           <CardTitle className="flex items-center gap-2">
             <Layout className="w-5 h-5" />
-            Your Site
+            {context.classSiteName ? `Class Site: ${context.classSiteName}` : "Your Site"}
           </CardTitle>
           <div className="flex gap-2">
             <Link href={frontpageUrl}>
@@ -165,7 +167,9 @@ export function SiteBuilder({
           </div>
         </div>
         <p className="text-sm text-muted-foreground">
-          Drag collections or skripts from the library to build your site.
+          {context.classSiteName
+            ? "Logged-in students of the classes assigned to this class site see this structure instead of the default one. Collections are shared: changing a collection's skripts changes it everywhere."
+            : "Drag collections or skripts from the library to build your site."}
         </p>
       </CardHeader>
       <CardContent>

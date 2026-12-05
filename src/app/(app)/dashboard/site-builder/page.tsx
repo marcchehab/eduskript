@@ -1,4 +1,6 @@
+import { Suspense } from 'react'
 import { SiteBuilderInterface } from '@/components/dashboard/site-builder-interface'
+import { SiteBuilderWithClassSites } from '@/components/dashboard/class-sites-panel'
 import { AdminSiteBuilderPlaceholder } from '@/components/dashboard/admin-site-builder-placeholder'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
@@ -71,18 +73,20 @@ export default async function SiteBuilderPage() {
         </p>
       </div>
 
-      <SiteBuilderInterface
-        context={
-          primarySite
-            ? {
-                type: 'user',
-                siteId: primarySite.id,
-                siteSlug: primarySite.slug,
-                customDomain: primarySite.teacherCustomDomains[0]?.domain ?? null,
-              }
-            : undefined
-        }
-      />
+      {primarySite ? (
+        <Suspense>
+          <SiteBuilderWithClassSites
+            context={{
+              type: 'user',
+              siteId: primarySite.id,
+              siteSlug: primarySite.slug,
+              customDomain: primarySite.teacherCustomDomains[0]?.domain ?? null,
+            }}
+          />
+        </Suspense>
+      ) : (
+        <SiteBuilderInterface />
+      )}
     </div>
   )
 }

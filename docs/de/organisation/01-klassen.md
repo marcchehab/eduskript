@@ -120,6 +120,29 @@ Das bedeutet:
 
 ---
 
+## Class Sites: eine eigene Struktur pro Klasse
+
+Du unterrichtest dasselbe Fach auf verschiedenen Stufen? Eine **Class Site** gibt einzelnen Klassen eine eigene Seitenleiste auf deiner Site — andere Sammlungen, andere Skripte, eine andere Reihenfolge —, die URL bleibt dieselbe.
+
+1. **Dashboard → Site Builder**. Die Struktur oben ist deine **Standardstruktur**.
+2. Darunter, unter **Class Sites**, einen Namen eingeben (z.B. «4a Grundlagen») und auf **Add class site** klicken. Sie startet als Kopie der Standardstruktur.
+3. Auf **Edit structure** klicken (oder sie oben in der Leiste **Editing:** wählen) und sie genau wie die Standardstruktur aufbauen: Sammlungen und Skripte aus der Bibliothek ziehen, umsortieren, entfernen.
+4. Die Klassen ankreuzen, die sie sehen sollen.
+
+Was Schülerinnen und Schüler sehen:
+
+- **Angemeldete Schüler** einer zugewiesenen Klasse sehen die Seitenleiste der Class Site. Alle anderen — Besucher, Schüler anderer Klassen, du selbst — sehen die Standardstruktur.
+- **Eine Klasse hat höchstens eine Class Site.** Kreuzt du eine Klasse an, die schon zu einer anderen Class Site gehört, wird sie verschoben.
+- **Ein Schüler in mehreren Klassen** mit verschiedenen Class Sites erhält die erste in deiner Liste unter Class Sites (mit den Pfeilen umsortieren). Er kann unter **My Classes → Site structure** wechseln; die Wahl wird gespeichert.
+- **Nur die Seitenleiste ist anders.** Startseite, Seiten-URLs, Annotationen, Antworten und Prüfungen sind für alle Klassen dieselben.
+- **Nichts wird versteckt.** Eine Seite, die nicht in der Class Site eines Schülers ist, öffnet sich trotzdem über ihre URL. Ein Skript, das nur eine Class Site zeigt, ist ebenfalls für alle über die URL erreichbar — es fehlt nur in der Standard-Seitenleiste. Was geschlossen bleiben muss, bleibt unveröffentlicht oder wird eine Prüfung.
+- **Sammlungen sind gemeinsam.** Eine Class Site führt Sammlungen auf, keine Kopien: Fügst du einer Sammlung ein Skript hinzu, ändert sie sich in jeder Struktur, die sie zeigt. Für eine andere Auswahl eine eigene Sammlung anlegen.
+
+> [!note] Erste Anzeige
+> Die öffentliche Seite ist zwischengespeichert und für alle gleich. Ein Schüler sieht deshalb kurz die Standard-Seitenleiste, bevor seine Klassenstruktur geladen ist.
+
+---
+
 ## Klassen archivieren
 
 Archiviere eine Klasse am Semesterende, um:
@@ -145,3 +168,5 @@ Um eine Klasse (samt aller Schülerarbeiten) vollständig zu löschen, verwende 
 | Die Arbeit eines Schülers sehen | Auf den Schüler in der Klassenliste klicken |
 | Den Code neu generieren | Class settings → Regenerate invite code |
 | Am Semesterende archivieren | Class settings → Archive |
+| Einer Klasse eine eigene Struktur geben | Site Builder → Class Sites |
+| Als Schüler eine Struktur wählen | My Classes → Site structure |

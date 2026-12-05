@@ -19,7 +19,10 @@ vi.mock('next-auth', () => ({ getServerSession: vi.fn() }))
 vi.mock('next/cache', () => ({ revalidateTag: vi.fn(), revalidatePath: vi.fn(), unstable_cache: (fn: unknown) => fn }))
 vi.mock('@/lib/auth', () => ({ authOptions: {} }))
 vi.mock('@/lib/prisma', () => ({ prisma: mocks.prisma }))
-vi.mock('@/lib/page-layout', () => ({ hydratePageLayoutItems: vi.fn(async () => []) }))
+vi.mock('@/lib/page-layout', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/page-layout')>()),
+  hydratePageLayoutItems: vi.fn(async () => []),
+}))
 
 import { getServerSession } from 'next-auth'
 import { POST as saveLayout } from '@/app/api/sites/[siteId]/page-layout/route'

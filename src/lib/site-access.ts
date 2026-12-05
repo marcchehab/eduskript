@@ -20,6 +20,11 @@
  *   (b) in a collection owned by the site (Collection.siteId), or
  *   (c) in a collection referenced by the site's PageLayout (org layouts may
  *       point at an admin's personal collection).
+ * "The site's PageLayout" includes the layouts of the site's Class Sites
+ * (PageLayout.classSiteId, src/lib/class-sites.ts): a class site is only an
+ * alternative sidebar of the same site, so content it shows must render at
+ * the site's URLs. Consequence: a skript placed only in a class site is still
+ * reachable by direct URL for everyone (it is just not in the default sidebar).
  * A page renders only on sites that place its skript. The data migration
  * (prisma/migrations/*_site_scoping) uses the same rule in SQL.
  *
@@ -141,12 +146,29 @@ export async function getOwnedSiteIds(userId: string): Promise<string[]> {
   return sites.map(s => s.id)
 }
 
+const LAYOUT_SITE_SELECT = { siteId: true, classSite: { select: { siteId: true } } } as const
+
+/** The site a layout belongs to: its own siteId, or its class site's parent. */
+function layoutSiteId(l: { siteId: string | null; classSite: { siteId: string } | null }): string {
+  // Exactly one of siteId / classSiteId is set (schema comment on PageLayout).
+  return l.siteId ?? l.classSite!.siteId
+}
+
+/** Every layout item of the site: its default layout + all its class sites'.
+ *  One query. */
+async function siteLayoutItems(siteId: string): Promise<Array<{ type: string; contentId: string }>> {
+  return prisma.pageLayoutItem.findMany({
+    where: { pageLayout: { OR: [{ siteId }, { classSite: { siteId } }] } },
+    select: { type: true, contentId: true },
+  })
+}
+
 /** Sites the skript is placed on (rule in the header). Unordered, deduped. */
 export async function getPlacementSiteIdsForSkript(skriptId: string): Promise<string[]> {
   const [rootItems, ownedCollections] = await Promise.all([
     prisma.pageLayoutItem.findMany({
       where: { type: 'skript', contentId: skriptId },
-      select: { pageLayout: { select: { siteId: true } } },
+      select: { pageLayout: { select: LAYOUT_SITE_SELECT } },
     }),
     prisma.collectionSkript.findMany({
       where: { skriptId },
@@ -154,16 +176,16 @@ export async function getPlacementSiteIdsForSkript(skriptId: string): Promise<st
     }),
   ])
   const ids = new Set<string>()
-  for (const i of rootItems) ids.add(i.pageLayout.siteId)
+  for (const i of rootItems) ids.add(layoutSiteId(i.pageLayout))
   for (const c of ownedCollections) ids.add(c.collection.siteId)
 
   const collectionIds = ownedCollections.map(c => c.collectionId)
   if (collectionIds.length > 0) {
     const referenced = await prisma.pageLayoutItem.findMany({
       where: { type: 'collection', contentId: { in: collectionIds } },
-      select: { pageLayout: { select: { siteId: true } } },
+      select: { pageLayout: { select: LAYOUT_SITE_SELECT } },
     })
-    for (const r of referenced) ids.add(r.pageLayout.siteId)
+    for (const r of referenced) ids.add(layoutSiteId(r.pageLayout))
   }
   return [...ids]
 }
@@ -175,12 +197,9 @@ export async function getPlacementSiteIdsForSkript(skriptId: string): Promise<st
  * so don't spread it next to another top-level OR.
  */
 export async function placedOnSiteWhere(siteId: string): Promise<Prisma.SkriptWhereInput> {
-  const layout = await prisma.pageLayout.findUnique({
-    where: { siteId },
-    select: { items: { select: { type: true, contentId: true } } },
-  })
-  const layoutSkriptIds = layout?.items.filter(i => i.type === 'skript').map(i => i.contentId) ?? []
-  const layoutCollectionIds = layout?.items.filter(i => i.type === 'collection').map(i => i.contentId) ?? []
+  const items = await siteLayoutItems(siteId)
+  const layoutSkriptIds = items.filter(i => i.type === 'skript').map(i => i.contentId)
+  const layoutCollectionIds = items.filter(i => i.type === 'collection').map(i => i.contentId)
   const or: Prisma.SkriptWhereInput[] = [
     { collectionSkripts: { some: { collection: { siteId } } } },
   ]
@@ -221,13 +240,9 @@ export async function isSkriptPlacedOnSite(skriptId: string, siteId: string): Pr
     where: { skriptId, collection: { siteId } },
   })
   if (inOwnedCollection > 0) return true
-  const layout = await prisma.pageLayout.findUnique({
-    where: { siteId },
-    select: { items: { select: { type: true, contentId: true } } },
-  })
-  if (!layout) return false
-  if (layout.items.some(i => i.type === 'skript' && i.contentId === skriptId)) return true
-  const layoutCollectionIds = layout.items.filter(i => i.type === 'collection').map(i => i.contentId)
+  const items = await siteLayoutItems(siteId)
+  if (items.some(i => i.type === 'skript' && i.contentId === skriptId)) return true
+  const layoutCollectionIds = items.filter(i => i.type === 'collection').map(i => i.contentId)
   if (layoutCollectionIds.length === 0) return false
   const viaLayoutCollection = await prisma.collectionSkript.count({
     where: { skriptId, collectionId: { in: layoutCollectionIds } },

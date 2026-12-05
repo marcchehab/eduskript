@@ -91,20 +91,29 @@ describe('placement', () => {
 
   it('placed as a root layout item', async () => {
     p.collectionSkript.count.mockResolvedValueOnce(0)
-    p.pageLayout.findUnique.mockResolvedValue({ items: [{ type: 'skript', contentId: 'sk' }] })
+    p.pageLayoutItem.findMany.mockResolvedValue([{ type: 'skript', contentId: 'sk' }])
     expect(await isSkriptPlacedOnSite('sk', 's1')).toBe(true)
+  })
+
+  it('reads the default layout AND the site\'s class-site layouts', async () => {
+    p.collectionSkript.count.mockResolvedValueOnce(0)
+    p.pageLayoutItem.findMany.mockResolvedValue([{ type: 'skript', contentId: 'sk' }])
+    await isSkriptPlacedOnSite('sk', 's1')
+    expect(p.pageLayoutItem.findMany.mock.calls[0][0].where).toEqual({
+      pageLayout: { OR: [{ siteId: 's1' }, { classSite: { siteId: 's1' } }] },
+    })
   })
 
   it('placed via a collection referenced by the layout (org layout → admin collection)', async () => {
     p.collectionSkript.count.mockResolvedValueOnce(0).mockResolvedValueOnce(1)
-    p.pageLayout.findUnique.mockResolvedValue({ items: [{ type: 'collection', contentId: 'col-x' }] })
+    p.pageLayoutItem.findMany.mockResolvedValue([{ type: 'collection', contentId: 'col-x' }])
     expect(await isSkriptPlacedOnSite('sk', 's1')).toBe(true)
     expect(p.collectionSkript.count.mock.calls[1][0].where).toEqual({ skriptId: 'sk', collectionId: { in: ['col-x'] } })
   })
 
   it('not placed → false (page 404s on that site, writes rejected)', async () => {
     p.collectionSkript.count.mockResolvedValue(0)
-    p.pageLayout.findUnique.mockResolvedValue({ items: [{ type: 'skript', contentId: 'other' }] })
+    p.pageLayoutItem.findMany.mockResolvedValue([{ type: 'skript', contentId: 'other' }])
     expect(await isSkriptPlacedOnSite('sk', 's1')).toBe(false)
   })
 
@@ -125,10 +134,17 @@ describe('placement', () => {
 
   it('getPlacementSiteIdsForSkript unions root items, owning sites and referencing layouts', async () => {
     p.pageLayoutItem.findMany
-      .mockResolvedValueOnce([{ pageLayout: { siteId: 'root-site' } }])
-      .mockResolvedValueOnce([{ pageLayout: { siteId: 'org-site' } }])
+      .mockResolvedValueOnce([{ pageLayout: { siteId: 'root-site', classSite: null } }])
+      .mockResolvedValueOnce([{ pageLayout: { siteId: 'org-site', classSite: null } }])
     p.collectionSkript.findMany.mockResolvedValue([{ collectionId: 'c1', collection: { siteId: 'owner-site' } }])
     expect((await getPlacementSiteIdsForSkript('sk')).sort()).toEqual(['org-site', 'owner-site', 'root-site'])
+  })
+
+  it('getPlacementSiteIdsForSkript maps a class-site layout to its parent site', async () => {
+    p.pageLayoutItem.findMany
+      .mockResolvedValueOnce([{ pageLayout: { siteId: null, classSite: { siteId: 'parent-site' } } }])
+    p.collectionSkript.findMany.mockResolvedValue([])
+    expect(await getPlacementSiteIdsForSkript('sk')).toEqual(['parent-site'])
   })
 })
 

@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
     skript: { findMany: vi.fn() },
     $executeRaw: vi.fn(),
     organizationMember: { findUnique: vi.fn(), findMany: vi.fn() },
-    pageLayout: { findUnique: vi.fn() },
+    pageLayoutItem: { findMany: vi.fn() },
     file: { findMany: vi.fn() },
   },
 }))
@@ -67,7 +67,7 @@ beforeEach(() => {
   p.organizationMember.findUnique.mockImplementation(async ({ where }: { where: { organizationId_userId: { organizationId: string; userId: string } } }) =>
     where.organizationId_userId.organizationId === 'org-1' && where.organizationId_userId.userId === 'teacher-1' ? { role: 'admin' } : null)
   p.organizationMember.findMany.mockResolvedValue([])
-  p.pageLayout.findUnique.mockResolvedValue(null)
+  p.pageLayoutItem.findMany.mockResolvedValue([])
   p.file.findMany.mockResolvedValue([])
   p.site.update.mockResolvedValue({})
   p.skript.findMany.mockResolvedValue([{ slug: 'sk', pages: [{ slug: 'pg' }] }])

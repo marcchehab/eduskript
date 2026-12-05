@@ -344,6 +344,7 @@ export default async function OrgTeacherPage({ params }: OrgTeacherPageProps) {
       siteStructure={collections}
       rootSkripts={rootSkripts}
       sidebarItems={sidebarData?.sidebarItems}
+      classSites={sidebarData?.classSites}
       fullSiteStructure={sidebarData?.fullSiteStructure}
       sidebarBehavior={(sidebarBehavior as 'contextual' | 'full') || 'full'}
       theme={readSiteTheme(teacherSite)}

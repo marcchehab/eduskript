@@ -66,21 +66,30 @@ export interface SiteBuilderContext {
   // slug in the URL (see src/proxy.ts). Null/undefined falls back to the
   // eduskript.org/<slug> (or /org/<slug>) address.
   customDomain?: string | null
+  // Set when editing a Class Site's structure (src/lib/class-sites.ts) instead
+  // of the site's default one. Requires siteId. Same builder, other endpoint.
+  classSiteId?: string
+  classSiteName?: string
 }
 
 interface SiteBuilderInterfaceProps {
   context?: SiteBuilderContext
+  /** Rendered under the builder card in the left column (the Class Sites
+   *  panel, src/components/dashboard/class-sites-panel.tsx). */
+  belowBuilder?: React.ReactNode
 }
 
-export function SiteBuilderInterface({ context = { type: 'user' } }: SiteBuilderInterfaceProps) {
+export function SiteBuilderInterface({ context = { type: 'user' }, belowBuilder }: SiteBuilderInterfaceProps) {
   // Determine API endpoints based on context: org site, a specific user site,
   // or the user's primary site (legacy no-siteId path).
   const pageLayoutEndpoint =
     context.type === 'organization' && context.organizationId
       ? `/api/organizations/${context.organizationId}/page-layout`
-      : context.siteId
-        ? `/api/sites/${context.siteId}/page-layout`
-        : '/api/page-layout'
+      : context.siteId && context.classSiteId
+        ? `/api/sites/${context.siteId}/class-sites/${context.classSiteId}/page-layout`
+        : context.siteId
+          ? `/api/sites/${context.siteId}/page-layout`
+          : '/api/page-layout'
   const { data: session } = useSession()
   const [pageItems, setPageItems] = useState<PageItem[]>([])
   const [activeItem, setActiveItem] = useState<DragData | null>(null)
@@ -874,7 +883,7 @@ export function SiteBuilderInterface({ context = { type: 'user' } }: SiteBuilder
             draggedItem={activeItem}
             context={context}
           />
-
+          {belowBuilder}
         </div>
 
         {/* Content Library - Right Side */}
