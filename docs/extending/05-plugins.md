@@ -187,6 +187,8 @@ plugin.onResultsChanged(function(info) {
 });
 ```
 
+Eduskript has no `live` attribute. A class game is live because the plugin implements it with these calls and switches it on through one of its own config attributes (`graph-zeichnen` reads `live="1"`). Walkthrough with screenshots: Gamification: Live Plugins in the user manual.
+
 The state is per embedding, not per class: every class of the site sees it. The realtime event can be missed (connection drop), so a plugin that depends on the state should also poll `getResults` every few seconds while it waits.
 
 ### `plugin.capturePointer(on)`

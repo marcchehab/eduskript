@@ -99,6 +99,12 @@ Schüler müssen zum Speichern nichts tun — es passiert automatisch. Sie sehen
 
 ---
 
+## Klassenspiele und Ranglisten
+
+Plugins können Punkte mit der Klasse teilen und Live-Klassenspiele durchführen. Siehe [Gamification: Live-Plugins](https://eduskript.org/c/komponenten/gamification-live-plugins) und [Gamification: Ranglisten](https://eduskript.org/c/komponenten/gamification-ranglisten). Live ist ein Plugin nur, wenn es einen Live-Modus eingebaut hat; ein `live`-Attribut von Eduskript gibt es nicht.
+
+---
+
 ## Plugins durchsuchen und entdecken
 
 **Dashboard → Plugins → Browse** listet alle veröffentlichten Plugins der Plattform. Filtere nach:

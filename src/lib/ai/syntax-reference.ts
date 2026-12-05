@@ -808,6 +808,8 @@ All attributes are lowercase string values (not JSX expressions). Self-closing f
 
 **Sharing results (leaderboards):** a plugin that calls \`plugin.publish({ score: 120 })\` shares only if its tag has \`share\`. \`share="class"\` shares within the student's classes; any other name, e.g. \`share="toplist-logarithms"\`, is a list across all classes of the site. \`keep="best"\` (default) or \`keep="last"\` sets which value counts per student and embedding. Several plugins with the same \`share\` add up.
 
+**Live class games:** Eduskript has NO \`live\` attribute; \`live="1"\` on a plugin that does not implement a live mode is silently ignored. A plugin is live only if its own code implements it: the site owner writes one state per embedding with \`plugin.setShared(value)\`, students read it via \`plugin.getResults({ payload: true })\` (\`isOwner\`, \`member\`, \`shared\`, server \`now\`) and submit with \`plugin.publish({ score }, payload)\`, \`plugin.onResultsChanged\` signals changes. Needs \`share\` on the tag. Only use a live attribute when the plugin's description documents one (e.g. \`graph-zeichnen\`: \`share="class" live="1"\`); when writing a plugin, implement the live mode with these calls.
+
 \`\`\`html
 <plugin src="${owner}/mod-clock" share="toplist-logarithms" />
 <leaderboard source="toplist-logarithms" value="score" limit="10" />
@@ -1045,6 +1047,7 @@ export function getCondensedSyntaxReference(): string {
   - Wrong: \`<Question initialCount={7}>\` (PascalCase, JSX) — doesn't error, silently lowercases to \`<question initialcount="{7}">\`, so the attribute is just lost
   - Plugin results: \`share="class"\` or a list name on \`<plugin>\` shares \`plugin.publish()\` values; \`<leaderboard source="class" value="score" limit="10" />\` shows them; it also adds all components with \`points\` on the page
   - Assessment grading: \`<plugin id="x" points="4" />\` counts the score the plugin reports via \`publish({ score })\` (teacher can override); SQL editors grade with \`id\` + \`solution\` + \`points\`; \`<assess points="4" />\` after an h2 exercise grades the section's pen strokes / attached photo by hand (\`ai\` adds AI feedback + suggested points)
+  - No \`live\` attribute exists: a plugin is a live class game only if its code implements it (\`plugin.setShared\` by the site owner + \`getResults\`/\`publish\`/\`onResultsChanged\`, needs \`share\`); \`live="1"\` only works on plugins whose description documents it
 
 **Callouts:** \`> [!type] Title on same line\` - CRITICAL: title MUST be on same line as [!type]
   - Types: ${baseTypes.join(', ')}

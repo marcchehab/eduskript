@@ -99,6 +99,12 @@ Students don't need to do anything to save — it's automatic. They see their pr
 
 ---
 
+## Class games and leaderboards
+
+Plugins can share scores with the class and run live class games. See [Gamification: Live Plugins](https://eduskript.org/en/components/gamification-live-plugins) and [Gamification: Leaderboards](https://eduskript.org/en/components/gamification-leaderboards). A plugin is only live if it implements a live mode; there is no `live` attribute in Eduskript.
+
+---
+
 ## Browsing and discovering plugins
 
 **Dashboard → Plugins → Browse** lists all published plugins on the platform. Filter by:
