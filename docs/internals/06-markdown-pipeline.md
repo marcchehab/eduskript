@@ -335,8 +335,12 @@ normalization as `preprocessMarkdown`, via `normalizeBlankLines`) and lists the 
 characters of the paragraph on that line with their offsets (whitespace ignored, a formula =
 one placeholder). If they differ from the block's DOM characters, nothing is written. The
 callout body paragraph (rebuilt by remarkCallouts, no position) uses the blockquote's line and
-matches the end of the source characters. Writes replace the whole content via
-`onSourceRewrite`, like the other gizmos.
+matches the end of the source characters. A markdown table cell (`td`/`th`) uses the table's
+line plus the DOM row/column index. A selection inside one KaTeX formula is mapped to TeX
+offsets by rendering the formula again with each token wrapped in `\htmlClass{es-tok-N}`
+(`lib/tex-color.ts`, `instrumentTex`); the glyph sequence must equal the page's render,
+otherwise the whole formula is used. `colorTexRange` then widens the range to whole TeX items.
+Writes replace the whole content via `onSourceRewrite`, like the other gizmos.
 
 **Deferred: exact source ranges (offset map).** The robust fix is to address
 an element by its character range instead of pattern + line + count:
