@@ -23,12 +23,15 @@ import { createPortal } from 'react-dom'
 import { Ban, Bold, Italic } from 'lucide-react'
 import type { EditorView } from '@codemirror/view'
 import { TEXT_COLOR_SWATCHES } from '@/lib/color-palette'
-import { applyTextColor, canApplyTextColor, safeInlineRange, type SourceEdit } from '@/lib/text-color-source'
-import { resolvePreviewSelection } from '@/lib/preview-selection'
+import { applyTextColor, canApplyTextColor, safeInlineRange, selectionIsMathOnly, type SourceEdit } from '@/lib/text-color-source'
+import { preloadKatex, resolvePreviewSelection } from '@/lib/preview-selection'
 import { toggleInline } from './markdown-format-commands'
 
-/** Viewport position of the selection: horizontal center, top and bottom edge. */
-export interface ToolbarAnchor { x: number; top: number; bottom: number }
+/**
+ * Viewport position of the selection: horizontal center, top and bottom edge.
+ * `math`: the selection lies in formulas only (bold/italic disabled).
+ */
+export interface ToolbarAnchor { x: number; top: number; bottom: number; math?: boolean }
 
 export type FormatAction = { kind: 'color'; color: string | null } | { kind: 'bold' } | { kind: 'italic' }
 
@@ -64,8 +67,8 @@ export function SelectionFormatToolbar({ anchor, onAction }: { anchor: ToolbarAn
       className="fixed z-[60] flex items-center gap-0.5 rounded-md border border-border bg-popover p-0.5 shadow-md"
       style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: -9999 }}
     >
-      <button type="button" className={button} title="Bold" aria-label="Bold" onClick={() => onAction({ kind: 'bold' })}><Bold /></button>
-      <button type="button" className={button} title="Italic" aria-label="Italic" onClick={() => onAction({ kind: 'italic' })}><Italic /></button>
+      <button type="button" className={`${button} disabled:pointer-events-none disabled:opacity-40`} disabled={anchor.math} title={anchor.math ? 'Bold has no effect in formulas' : 'Bold'} aria-label="Bold" onClick={() => onAction({ kind: 'bold' })}><Bold /></button>
+      <button type="button" className={`${button} disabled:pointer-events-none disabled:opacity-40`} disabled={anchor.math} title={anchor.math ? 'Italic has no effect in formulas' : 'Italic'} aria-label="Italic" onClick={() => onAction({ kind: 'italic' })}><Italic /></button>
       <span className="mx-0.5 h-4 w-px bg-border" />
       {TEXT_COLOR_SWATCHES.map(({ name, label, cssVar }) => (
         <button key={name} type="button" className={button} title={label} aria-label={`Text color ${label}`} onClick={() => onAction({ kind: 'color', color: name })}>
@@ -153,7 +156,8 @@ export function EditorSelectionToolbar({ container, getView, run }: {
     const b = view.coordsAtPos(to, -1)
     if (!a || !b) return null
     const sameLine = Math.abs(a.top - b.top) < 2
-    return { x: sameLine ? (a.left + b.right) / 2 : a.left, top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom) }
+    const math = selectionIsMathOnly(view.state.doc.toString(), from, to)
+    return { x: sameLine ? (a.left + b.right) / 2 : a.left, top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom), math }
   }, [getView])
   const { anchor, update } = useSelectionAnchor(container, measure)
   if (!anchor) return null
@@ -173,6 +177,8 @@ export function PreviewSelectionToolbar({ root, getSource, rewrite }: {
   getSource: () => string
   rewrite: (fn: (content: string) => string | null) => void
 }) {
+  // KaTeX for mapping a selection inside a formula to part of its TeX.
+  useEffect(() => preloadKatex(), [])
   const currentRange = () => {
     const sel = window.getSelection()
     if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null
@@ -188,7 +194,7 @@ export function PreviewSelectionToolbar({ root, getSource, rewrite }: {
     const r = resolvePreviewSelection(range, source)
     if (!r || !canApplyTextColor(source, r.from, r.to)) return null
     const rect = range.getBoundingClientRect()
-    return { x: rect.left + rect.width / 2, top: rect.top, bottom: rect.bottom }
+    return { x: rect.left + rect.width / 2, top: rect.top, bottom: rect.bottom, math: selectionIsMathOnly(source, r.from, r.to) }
   }
   const { anchor, hide } = useSelectionAnchor(root, measure)
   if (!anchor) return null
@@ -225,7 +231,7 @@ export function TextareaSelectionToolbar({ textarea, value, onChange }: {
     const { selectionStart: s, selectionEnd: e } = el
     if (s === e || !canApplyTextColor(el.value, s, e)) return null
     const rect = el.getBoundingClientRect()
-    return { x: rect.left + rect.width / 2, top: rect.top, bottom: rect.bottom }
+    return { x: rect.left + rect.width / 2, top: rect.top, bottom: rect.bottom, math: selectionIsMathOnly(el.value, s, e) }
   }
   const { anchor, update } = useSelectionAnchor(textarea, measure)
   if (!anchor) return null

@@ -7,7 +7,9 @@
  * Syntax (unchanged from the ribbon): `<span class="es-color-NAME">…</span>`
  * with NAME from TEXT_COLOR_SWATCHES (color-palette.ts). A selection that lies
  * inside formulas only (`$…$`, `$$…$$`) colors each WHOLE formula with
- * `\textcolor{NAME}{…}`; coloring part of a formula is not supported.
+ * `\textcolor{NAME}{…}`, except a selection inside one formula that covers
+ * only part of its TeX: that part is colored (tex-color.ts), falling back to
+ * the whole formula where the part cannot be cut out safely.
  *
  * `applyTextColor(doc, from, to, color)`:
  * 1. Parses the document (remark-parse + GFM + math, after the same blank-line
@@ -43,6 +45,7 @@ import remarkMath from 'remark-math'
 import type { Root, RootContent, PhrasingContent } from 'mdast'
 import { normalizeBlankLines } from '@/lib/markdown-compiler'
 import { stripSlideDirectives } from '@/lib/markdown-slides'
+import { colorTexRange } from '@/lib/tex-color'
 
 export interface SourceEdit {
   changes: { from: number; to: number; insert: string }
@@ -240,7 +243,7 @@ export function recolorTex(tex: string, color: string | null): string {
 const PREFIX_RE = /^[ \t]*(?:>[ \t]?)*/
 
 /** [start, end) of a formula's TeX inside its delimiters, or null (empty display block). */
-function mathInner(text: string, start: number, end: number, display: boolean): [number, number] | null {
+export function mathInner(text: string, start: number, end: number, display: boolean): [number, number] | null {
   const src = text.slice(start, end)
   if (!display) {
     let k = 0
@@ -392,6 +395,20 @@ function colorMath(doc: string, p: Parsed, nodes: MathNode[], color: string | nu
 }
 
 /**
+ * A selection strictly inside one formula that does not cover all of its TeX:
+ * color just that part (tex-color.ts). null → the caller colors the whole formula.
+ */
+function colorMathPart(doc: string, p: Parsed, n: MathNode, pf: number, pt: number, color: string | null): SourceEdit | null {
+  const inner = mathInner(p.text, n.start, n.end, n.display)
+  if (!inner || pf < inner[0] || pt > inner[1]) return null
+  const tex = p.text.slice(inner[0], inner[1])
+  if (tex.slice(0, pf - inner[0]).trim() === '' && tex.slice(pt - inner[0]).trim() === '') return null
+  const edit = colorTexRange(tex, pf - inner[0], pt - inner[0], color)
+  if (!edit) return null
+  return toOrigEdit(doc, p, inner[0], inner[1], edit.tex, edit.selStart, edit.selEnd)
+}
+
+/**
  * Color [from, to) of `doc` with palette color `color` (null: remove color).
  * Returns the edit (selection = the colored text, inside the span) or null
  * when the selection cannot be colored safely (see file header).
@@ -407,6 +424,10 @@ export function applyTextColor(doc: string, from: number, to: number, color: str
   let pf = p.toProc(from), pt = p.toProc(to)
 
   const math = mathNodes(p.tree, pf, pt)
+  if (math.length === 1) {
+    const part = colorMathPart(doc, p, math[0], pf, pt, color)
+    if (part) return part
+  }
   if (math.length && onlyMath(p.text, pf, pt, math)) return colorMath(doc, p, math, color)
 
   const snapped = snapInContainer(p, pf, pt)
@@ -485,6 +506,20 @@ export function canApplyTextColor(doc: string, from: number, to: number): boolea
   if (math.length && onlyMath(p.text, pf, pt, math)) return math.some((n) => mathInner(p.text, n.start, n.end, n.display))
   const s = snapInContainer(p, pf, pt)
   return !!s && doc.slice(p.toOrig(s.from), p.toOrig(s.to)) === p.text.slice(s.from, s.to)
+}
+
+/**
+ * Whether [from, to) lies in formulas only. Bold and italic have no effect
+ * there (KaTeX ignores the surrounding markdown emphasis), so the toolbar
+ * disables them.
+ */
+export function selectionIsMathOnly(doc: string, from: number, to: number): boolean {
+  ;[from, to] = trimRange(doc, from, to)
+  if (from === to) return false
+  const p = parse(doc)
+  const pf = p.toProc(from), pt = p.toProc(to)
+  const math = mathNodes(p.tree, pf, pt)
+  return math.length > 0 && onlyMath(p.text, pf, pt, math)
 }
 
 /**
@@ -571,16 +606,26 @@ function pushInline(nodes: PhrasingContent[], p: Parsed, map: { chars: string[];
   }
 }
 
-/** CharMap of the paragraph or heading starting on 1-based original `line`, or null. */
-export function sourceCharMap(doc: string, line: number): CharMap | null {
+/**
+ * CharMap of the paragraph or heading starting on 1-based original `line`, or
+ * with `cell` of that table cell (row and column index, header row = 0) of the
+ * markdown table starting on `line`. null when there is none.
+ */
+export function sourceCharMap(doc: string, line: number, cell?: { row: number; col: number }): CharMap | null {
   const p = parse(doc)
   let block: ContainerNode | null = null
   const visit = (node: Root | RootContent) => {
     if (block || !('children' in node)) return
     for (const child of node.children as RootContent[]) {
-      if ((child.type === 'paragraph' || child.type === 'heading') && p.origLine(p.toOrig(startOf(child))) === line) {
-        block = child
-        return
+      if (p.origLine(p.toOrig(startOf(child))) === line) {
+        if (!cell && (child.type === 'paragraph' || child.type === 'heading')) {
+          block = child
+          return
+        }
+        if (cell && child.type === 'table') {
+          block = child.children[cell.row]?.children[cell.col] ?? null
+          if (block) return
+        }
       }
       visit(child)
     }

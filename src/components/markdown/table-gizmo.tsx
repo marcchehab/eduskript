@@ -167,7 +167,6 @@ export function TableGizmo({ line, rewrite, getSource, children, ...tableProps }
   const [converted, setConverted] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [selectAll, setSelectAll] = useState(false)
-  const dragging = useRef(false)
   // Mirrors of state for event handlers that run between renders.
   const activeRef = useRef<Pos | null>(null)
   const editingRef = useRef(false)
@@ -290,13 +289,23 @@ export function TableGizmo({ line, rewrite, getSource, children, ...tableProps }
     })
   }, [run, withDraft, line])
 
+  /**
+   * Mouse-down on a cell only records where the press started; what it means
+   * is decided later, so a text selection inside a rendered cell (for the
+   * selection format toolbar) is not swallowed by opening the cell:
+   * - mouse-up in the same cell without selected text: open the cell (a click);
+   * - mouse-up in the same cell with selected text: leave the selection alone;
+   * - entering another cell while the button is down: cell range selection.
+   */
+  const pressed = useRef<{ pos: Pos; cells: boolean; last: Pos } | null>(null)
+  const [cellDrag, setCellDrag] = useState(false)
+
   const onCellMouseDown = useCallback((e: ReactMouseEvent, pos: Pos) => {
     if (e.button !== 0) return
     if (editingRef.current && samePos(activeRef.current, pos) && (e.target as HTMLElement).tagName === 'TEXTAREA') return
-    // Keep focus where it is: switching cells commits through run(), not through blur.
-    e.preventDefault()
     setNotice(null)
     if (e.shiftKey && activeRef.current) {
+      e.preventDefault()
       run((c) => {
         const next = withDraft(c)
         return { content: next === c ? null : next }
@@ -306,33 +315,56 @@ export function TableGizmo({ line, rewrite, getSource, children, ...tableProps }
       setSelEnd(pos)
       return
     }
-    dragging.current = true
-    if (samePos(activeRef.current, pos) && editingRef.current) return
-    run((c) => {
-      const next = withDraft(c)
-      return { content: next === c ? null : next, active: pos }
-    })
+    // The cell being edited keeps its textarea; elsewhere the native text
+    // selection may start (no preventDefault).
+    if (samePos(activeRef.current, pos) && editingRef.current) {
+      e.preventDefault()
+      return
+    }
+    pressed.current = { pos, cells: false, last: pos }
   }, [run, withDraft])
 
   const onCellMouseEnter = useCallback((e: ReactMouseEvent, pos: Pos) => {
-    if (!dragging.current || !(e.buttons & 1) || !activeRef.current) return
-    if (samePos(pos, activeRef.current)) {
-      setSelEnd(pos)
-      setEditing(true)
-      editingRef.current = true
-      return
+    const p = pressed.current
+    if (!p || !(e.buttons & 1)) return
+    if (!p.cells) {
+      if (samePos(pos, p.pos)) return
+      // Left the start cell: a cell range, not a text selection.
+      p.cells = true
+      setCellDrag(true)
+      window.getSelection()?.removeAllRanges()
+      run((c) => {
+        const next = withDraft(c)
+        return { content: next === c ? null : next, active: p.pos }
+      })
+      setEditing(false)
+      editingRef.current = false
     }
-    // Dragging over another cell: select instead of editing (draft is unchanged at this point).
-    setEditing(false)
-    editingRef.current = false
+    p.last = pos
     setSelEnd(pos)
-  }, [])
+  }, [run, withDraft])
 
   useEffect(() => {
-    const up = () => { dragging.current = false }
+    const up = () => {
+      const p = pressed.current
+      pressed.current = null
+      setCellDrag(false)
+      if (!p) return
+      if (p.cells) {
+        // Back in the start cell: edit it, as a click would.
+        if (samePos(p.last, p.pos)) run(() => ({ content: null, active: p.pos }))
+        return
+      }
+      const sel = window.getSelection()
+      if (sel && !sel.isCollapsed && sel.toString().trim() !== '') return
+      run((c) => {
+        const next = withDraft(c)
+        return { content: next === c ? null : next, active: p.pos }
+      })
+    }
     window.addEventListener('mouseup', up)
     return () => window.removeEventListener('mouseup', up)
-  }, [])
+  }, [run, withDraft])
 
   const onKeyDown = useCallback((e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Tab') {
@@ -391,7 +423,7 @@ export function TableGizmo({ line, rewrite, getSource, children, ...tableProps }
   const showBar = !!model && !!active && !!anchorCell
 
   return (
-    <div ref={wrapperRef} className="group/table relative" data-table-gizmo="" data-interactive="" onClickCapture={onClickCapture}>
+    <div ref={wrapperRef} className={`group/table relative ${cellDrag ? 'select-none' : ''}`} data-table-gizmo="" data-interactive="" onClickCapture={onClickCapture}>
       {showBar && (
         <TableBar
           model={model!}
@@ -414,11 +446,22 @@ export function TableGizmo({ line, rewrite, getSource, children, ...tableProps }
           model={model}
           rowOffset={rowOffset}
           onResize={(widths, tableWidth) => {
-            if (!activeRef.current) activeRef.current = { row: 0, index: 0 }
-            applyOp(
-              (m) => setColumnWidths(m, widths, tableWidth),
-              (cell) => [cell.r, cell.c],
-            )
+            // With a cell open: commit its draft in the same write and keep it open.
+            if (activeRef.current) {
+              applyOp(
+                (m) => setColumnWidths(m, widths, tableWidth),
+                (cell) => [cell.r, cell.c],
+              )
+              return
+            }
+            // Otherwise only the widths change; no cell opens.
+            run((c) => {
+              const m = findTable(c, line)
+              const next = m && setColumnWidths(m, widths, tableWidth)
+              if (!m || !next) return { content: null }
+              if (m.kind === 'markdown' && next.kind === 'html') setConverted(true)
+              return { content: writeTable(c, next) }
+            })
           }}
         />
       )}

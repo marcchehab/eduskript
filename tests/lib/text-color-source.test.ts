@@ -130,8 +130,8 @@ describe('applyTextColor: recoloring replaces instead of nesting', () => {
 })
 
 describe('applyTextColor: LaTeX', () => {
-  it('colors a whole inline formula when selecting inside it', () => {
-    expect(color('a $x^2 + y$ b', '2 +', 'red')).toBe('a $\\textcolor{red}{x^2 + y}$ b')
+  it('colors the selected part of an inline formula, a script with its base', () => {
+    expect(color('a $x^2 + y$ b', '2 +', 'red')).toBe('a $\\textcolor{red}{x^2 +} y$ b')
   })
 
   it('recolors and removes', () => {
@@ -150,13 +150,15 @@ describe('applyTextColor: LaTeX', () => {
 
   it('colors display math', () => {
     const doc = 'Text\n\n$$\na = b \\\\\nc = d\n$$\n\nMore'
-    expect(color(doc, '= b', 'green')).toBe('Text\n\n$$\n\\textcolor{green}{a = b \\\\\nc = d}\n$$\n\nMore')
+    expect(color(doc, '= b', 'green')).toBe('Text\n\n$$\na \\textcolor{green}{= b} \\\\\nc = d\n$$\n\nMore')
+    expect(color(doc, 'b \\\\\nc', 'green')).toBe('Text\n\n$$\n\\textcolor{green}{a = b \\\\\nc = d}\n$$\n\nMore')
     expect(color(color(doc, '= b', 'green')!, '= b', null)).toBe(doc)
   })
 
   it('colors display math inside a callout', () => {
     const doc = '> [!note] T\n> $$\n> E = mc^2\n> $$'
-    expect(color(doc, 'mc', 'red')).toBe('> [!note] T\n> $$\n> \\textcolor{red}{E = mc^2}\n> $$')
+    expect(color(doc, 'mc', 'red')).toBe('> [!note] T\n> $$\n> E = \\textcolor{red}{mc}^2\n> $$')
+    expect(color(doc, 'E = mc^2', 'red')).toBe('> [!note] T\n> $$\n> \\textcolor{red}{E = mc^2}\n> $$')
   })
 
   it('KaTeX renders every palette color and display-math wraps', () => {
