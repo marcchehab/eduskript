@@ -1232,10 +1232,12 @@ const CodeMirrorEditor = function CodeMirrorEditor({
         }
       })
 
-      // Highlight all matching elements
-      matchingElements.forEach(element => {
-        element.classList.add('editor-current-paragraph')
-      })
+      // Highlight only the outermost matches: nested boxes (a list and its
+      // item, a callout and its paragraph) would stack lines. O(n²) in the
+      // number of matches, which is a handful.
+      matchingElements
+        .filter(element => !matchingElements.some(other => other !== element && other.contains(element)))
+        .forEach(element => element.classList.add('editor-current-paragraph'))
 
       // Scroll first matching element into view if it's not visible
       if (matchingElements.length > 0) {

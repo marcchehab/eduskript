@@ -1958,19 +1958,19 @@ div>.ui-dialog-titlebar {
   display: none !important;
 }
 
-/* Highlight current paragraph in markdown editor preview */
+/* Current block in the markdown editor preview (codemirror-editor.tsx,
+   highlightCurrentParagraph): a 3px line on the right edge, no background.
+   An outer box-shadow (outside the right edge, so child backgrounds cannot
+   cover it; images have no ::after), not border/padding, so the preview
+   layout never shifts. Only
+   the outermost block containing the cursor line gets the class. */
 .editor-current-paragraph {
-  position: relative;
-  background: hsl(var(--primary) / 0.05);
-  border-left: 3px solid hsl(var(--primary));
-  padding-left: 1rem !important;
-  margin-left: -1rem;
-  transition: background 0.2s ease, border-color 0.2s ease;
+  box-shadow: 3px 0 0 hsl(var(--primary));
+  transition: box-shadow 0.2s ease;
 }
 
 .dark .editor-current-paragraph {
-  background: hsl(var(--primary) / 0.1);
-  border-left-color: hsl(var(--primary) / 0.7);
+  box-shadow: 3px 0 0 hsl(var(--primary) / 0.7);
 }
 
 /* Force hide cursor for eraser mode */
