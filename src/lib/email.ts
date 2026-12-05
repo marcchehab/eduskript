@@ -117,10 +117,12 @@ export async function notifyAdminsOfNewTeacher(teacher: NewTeacherNotification):
         ? `OAuth${teacher.provider ? ` (${teacher.provider})` : ''} — email verified by provider`
         : 'Email/password — email verification pending'
 
-    const rows: [string, string][] = [
+    const pageUrl = teacher.pageSlug ? `${baseUrl}/${teacher.pageSlug}` : null
+    // [label, text, optional link]
+    const rows: [string, string, string?][] = [
       ['Name', teacher.name || '—'],
       ['Email', teacher.email],
-      ['Page', teacher.pageSlug ? `${baseUrl}/${teacher.pageSlug}` : 'not claimed yet'],
+      ['Page', pageUrl ?? 'not claimed yet', pageUrl ?? undefined],
       ['Signup', verification],
     ]
 
@@ -130,10 +132,10 @@ export async function notifyAdminsOfNewTeacher(teacher: NewTeacherNotification):
         <table style="border-collapse: collapse;">
           ${rows
             .map(
-              ([label, value]) => `
+              ([label, value, href]) => `
             <tr>
               <td style="padding: 4px 16px 4px 0; color: #6b7280;">${label}</td>
-              <td style="padding: 4px 0;">${value}</td>
+              <td style="padding: 4px 0;">${href ? `<a href="${href}" style="color: #2563eb;">${value}</a>` : value}</td>
             </tr>`
             )
             .join('')}
