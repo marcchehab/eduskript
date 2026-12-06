@@ -473,6 +473,7 @@ Attribute:
 - `prompt` — deine Anweisungen an die KI, z.B. worauf sie achten und wie streng sie sein soll
 - `id` — optional; mehrere Tags auf einer Seite werden ihren Prompts und gespeicherten Antworten nach Position zugeordnet, wenn weggelassen. Setze eine, wenn du später, nachdem Schüler angefangen haben, weitere Tags darüber einfügen könntest.
 - `label` — der Text des KI-Buttons (Standard «Get AI feedback»)
+- `attempts` — wie oft Schüler senden dürfen, wie beim Quiz (z.B. `attempts="1"`). Jedes Senden mit KI-Feedback braucht einen Versuch (ohne `ai`: jedes angehängte Bild); eine fehlgeschlagene KI-Anfrage zählt nicht. Sind keine Versuche mehr übrig, verschwinden die Buttons und die Antwort ist endgültig. Standard: unbegrenzt. Mit `points` und einem `<leaderboard>` auf der Seite wird `<assess points="2" ai attempts="1" />` zur Zeichenaufgabe für eine Live-Challenge: Die Punkte der KI gehen direkt in die Rangliste.
 - `solution` — veraltet: Name einer versteckten Referenz-Zeichnung oder eines Bilds; besser ist ein `<solution hidden>`-Block
 
 `<ai-feedback …>` funktioniert weiterhin: Es ist dasselbe wie `<assess ai …>`.

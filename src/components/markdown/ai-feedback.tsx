@@ -47,6 +47,12 @@
  * request keeps the new image with empty feedback.
  * Index-keyed records drift if the teacher inserts another tag above.
  *
+ * Attempts (`attempts="N"`, like a quiz in check mode): a send that got AI
+ * feedback, or an attached image without `ai`, uses one attempt; a failed AI
+ * request does not. With all attempts used the controls disappear and the
+ * last answer + feedback stay. Client-side only (the count lives in the
+ * student's record, the route does not enforce it), like the quiz lock.
+ *
  * Collapse: the header of a received feedback toggles its body. The state is
  * stored in the same record (`collapsed`), so it survives a reload; a new
  * request opens the box again.
@@ -96,6 +102,8 @@ interface AIFeedbackProps {
   label?: string
   /** AI button + feedback (`<assess ai>`, `<ai-feedback>`). Default true. */
   ai?: boolean
+  /** `attempts="N"`: sends allowed; absent or invalid = unlimited. */
+  attempts?: string
 }
 
 /** Cap pasted screenshots to this edge length (px) before upload. */
@@ -161,7 +169,8 @@ async function makeThumbnail(dataUrl: string): Promise<string | null> {
 
 type Status = 'idle' | 'preparing' | 'streaming'
 
-export function AIFeedback({ pageId, feedbackId, label, ai = true }: AIFeedbackProps) {
+export function AIFeedback({ pageId, feedbackId, label, ai = true, attempts }: AIFeedbackProps) {
+  const maxAttempts = attempts && /^\d+$/.test(attempts.trim()) && Number(attempts) > 0 ? Number(attempts) : null
   const containerRef = useRef<HTMLDivElement>(null)
   // Paste is armed while the paste box is hovered OR focused (two flags, so
   // leaving with the mouse doesn't disarm a focused box).
@@ -232,6 +241,9 @@ export function AIFeedback({ pageId, feedbackId, label, ai = true }: AIFeedbackP
   }, [])
 
   const busy = status !== 'idle'
+  const attemptsUsed = saved?.attempts ?? 0
+  const attemptsLeft = maxAttempts == null ? null : Math.max(0, maxAttempts - attemptsUsed)
+  const locked = attemptsLeft === 0 && !busy
 
   // Live request wins; otherwise fall back to the persisted last feedback.
   const showLive = busy || !!feedback
@@ -256,11 +268,11 @@ export function AIFeedback({ pageId, feedbackId, label, ai = true }: AIFeedbackP
   }
 
   /** Save `image` as the answer (thumbnail), with no feedback yet. Returns the thumbnail. */
-  const saveAnswerImage = async (image: string, imageSource: 'strokes' | 'upload'): Promise<string | null> => {
+  const saveAnswerImage = async (image: string, imageSource: 'strokes' | 'upload', attemptsSoFar: number): Promise<string | null> => {
     if (!storageKey || !pageId) return null
     try {
       const thumb = await makeThumbnail(image)
-      await saveFeedback({ feedback: '', image: thumb, marks: [], savedAt: Date.now(), imageSource }, { immediate: true })
+      await saveFeedback({ feedback: '', image: thumb, marks: [], savedAt: Date.now(), imageSource, attempts: attemptsSoFar }, { immediate: true })
       return thumb
     } catch (saveErr) {
       console.warn('[ai-feedback] could not save the answer image:', saveErr)
@@ -280,8 +292,10 @@ export function AIFeedback({ pageId, feedbackId, label, ai = true }: AIFeedbackP
     setCollapsedOverride(false)
     setSentImage(image)
     setStatus('streaming')
+    // Counted only once feedback arrives (below), so a failed request is free.
+    const attemptsBefore = savedRef.current?.attempts ?? 0
     // The answer is kept even if the AI fails below.
-    const thumb = await saveAnswerImage(image, imageSource)
+    const thumb = await saveAnswerImage(image, imageSource, attemptsBefore)
 
     // Which <ai-feedback> tag on the page is this? DOM order matches source
     // order, so the server can pick the right prompt/section without the
@@ -346,7 +360,7 @@ export function AIFeedback({ pageId, feedbackId, label, ai = true }: AIFeedbackP
       } else if (storageKey && pageId) {
         try {
           await saveFeedback(
-            { feedback: feedbackText(accumulated, true), image: thumb, marks: located, savedAt: Date.now(), imageSource },
+            { feedback: feedbackText(accumulated, true), image: thumb, marks: located, savedAt: Date.now(), imageSource, attempts: attemptsBefore + 1 },
             { immediate: true }
           )
         } catch (saveErr) {
@@ -509,7 +523,7 @@ export function AIFeedback({ pageId, feedbackId, label, ai = true }: AIFeedbackP
       if (!storageKey || !pageId) return
       if (savedRef.current?.imageSource === 'upload' || savedRef.current?.feedback) return
       const png = await captureSection()
-      if (png) await saveAnswerImage(png, 'strokes')
+      if (png) await saveAnswerImage(png, 'strokes', savedRef.current?.attempts ?? 0)
     }
   })
   useEffect(() => {
@@ -532,7 +546,7 @@ export function AIFeedback({ pageId, feedbackId, label, ai = true }: AIFeedbackP
     setFeedback('')
     setSentImage(null)
     setCollapsedOverride(false)
-    if (!(await saveAnswerImage(image, 'upload'))) setError('Could not save the image. Please try again.')
+    if (!(await saveAnswerImage(image, 'upload', (savedRef.current?.attempts ?? 0) + 1))) setError('Could not save the image. Please try again.')
   }
 
   /**
@@ -597,7 +611,7 @@ export function AIFeedback({ pageId, feedbackId, label, ai = true }: AIFeedbackP
   // (storageKey was still null in the first render).
   const pasteRef = useRef<(blob: Blob) => void>(() => {})
   useEffect(() => {
-    pasteRef.current = (blob) => { if (!busy) void handlePastedBlob(blob) }
+    pasteRef.current = (blob) => { if (!busy && !locked) void handlePastedBlob(blob) }
   })
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
@@ -643,12 +657,21 @@ export function AIFeedback({ pageId, feedbackId, label, ai = true }: AIFeedbackP
           <Camera className="h-4 w-4" /> Take a picture of your solution on paper:
         </p>
       )}
-      {!ai && !readOnly && (
+      {!ai && !readOnly && !locked && (
         <p className="mb-2 text-sm text-muted-foreground">
           Write your answer in this section with the pen, or attach a photo or screenshot.
         </p>
       )}
-      {!readOnly && (
+      {!readOnly && attemptsLeft != null && (
+        <p className="mb-2 text-sm text-muted-foreground">
+          {locked
+            ? 'Submitted. No attempts left.'
+            : attemptsLeft === 1
+              ? 'One attempt: once you send it, your answer is final.'
+              : `${attemptsLeft} attempts left.`}
+        </p>
+      )}
+      {!readOnly && !locked && (
       <div className="flex flex-wrap items-stretch gap-3">
         {ai && (
         <button

@@ -270,6 +270,7 @@ const TAG_ATTRS: Record<string, AttrDef[]> = {
     { label: 'solution', info: 'Hidden reference: Excalidraw drawing name or image file the AI compares against' },
     { label: 'id', info: 'Stable id (optional; default: position on the page)' },
     { label: 'label', info: 'AI button text (default: Get AI feedback)' },
+    { label: 'attempts', info: 'Sends allowed, like a quiz (e.g. 1); then the answer is final. Default: unlimited' },
   ],
   'ai-feedback': [
     { label: 'points', info: 'Max points: makes the section gradable, the AI suggests points' },
@@ -277,6 +278,7 @@ const TAG_ATTRS: Record<string, AttrDef[]> = {
     { label: 'solution', info: 'Hidden reference: Excalidraw drawing name or image file the AI compares against' },
     { label: 'id', info: 'Unique feedback instance ID (optional)' },
     { label: 'label', info: 'Button text (default: Check my solution)' },
+    { label: 'attempts', info: 'Sends allowed, like a quiz (e.g. 1); then the answer is final. Default: unlimited' },
   ],
   'ping': [
     { label: 'host', info: 'Auto-runs a demo ping to this host' },

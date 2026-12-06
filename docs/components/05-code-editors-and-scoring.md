@@ -473,6 +473,7 @@ Attributes:
 - `prompt` — your instructions to the AI, e.g. what to look for and how strict to be
 - `id` — optional; several tags on one page map to their prompts and stored answers by position if omitted. Set one if you might insert another tag above it after students have started.
 - `label` — the AI button text (default "Get AI feedback")
+- `attempts` — how often a student may send, like a quiz (e.g. `attempts="1"`). Each send that gets AI feedback uses one attempt (without `ai`: each attached image); a failed AI request does not count. When none are left, the buttons disappear and the answer is final. Default: unlimited. With `points` and a `<leaderboard>` on the page, `<assess points="2" ai attempts="1" />` makes a drawing task for a live class challenge: the AI's points go straight into the leaderboard.
 - `solution` — legacy: name of a hidden reference drawing/image; prefer a `<solution hidden>` block
 
 `<ai-feedback …>` still works: it is the same as `<assess ai …>`.

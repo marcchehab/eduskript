@@ -159,6 +159,7 @@ export interface AIFeedbackData {
   savedAt: number        // Unix ms
   collapsed?: boolean    // Student folded the feedback box; absent = open
   imageSource?: 'strokes' | 'upload' // How `image` was made; absent before 2026-12-03 (sent images)
+  attempts?: number      // Sends used for `<assess attempts>` (AI feedback received, or attached without ai); absent = 0
 }
 
 /**

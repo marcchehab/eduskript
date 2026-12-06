@@ -348,6 +348,7 @@ export function createMarkdownComponents(
           feedbackId={str('id')}
           label={str('label')}
           ai={ai}
+          attempts={str('attempts')}
         />
         {aiFeedbackSolution && Number.isFinite(sourceLine) && (
           <AiFeedbackSolutionGizmo

@@ -235,10 +235,10 @@ export const sanitizeSchema = {
     'sensor-lab': ['sensors'],
     // AI feedback on student work. prompt is the teacher's grading instruction;
     // the server re-reads it from page content, the attr here is authoring UX.
-    'ai-feedback': ['id', 'prompt', 'label'],
+    'ai-feedback': ['id', 'prompt', 'label', 'attempts'],
     // <assess>: same, plus the bare `ai` switch. points/solution are read from
     // the page source server-side (feedback-context.ts, scoring/components.ts).
-    'assess': ['id', 'prompt', 'label', 'ai'],
+    'assess': ['id', 'prompt', 'label', 'ai', 'attempts'],
     'login-codes': ['hook', 'interval'],
     // class="3a" arrives as className (allowed on *); these are the rest.
     'onlyfor': ['auth', 'anon', 'students', 'prompt', 'class', 'print', 'screen'],
