@@ -39,6 +39,7 @@ import { ImporterButton } from '@/components/markdown/importer-button'
 import { CtaButton, type CtaVariant, type CtaSize, type CtaAlign } from '@/components/markdown/cta-button'
 import { NewsletterBox } from '@/components/markdown/newsletter-box'
 import { PageBanner } from '@/components/markdown/page-banner'
+import { PageEffect } from '@/components/markdown/page-effect-lazy'
 import { HelpVideoLink } from '@/components/help-video/help-video-link'
 import { PluginContainer } from '@/components/markdown/plugin-container'
 import { Leaderboard } from '@/components/markdown/leaderboard'
@@ -1384,6 +1385,12 @@ export function createMarkdownComponents(
     // <banner> — sticky announcement bar; children re-parsed as markdown.
     // Layout lives in globals.css (.es-banner). See page-banner.tsx.
     'banner': PageBanner,
+    // <effect type="snow" /> — full-page weather/celebration canvas, portaled
+    // to <body>. See page-effect.tsx and src/lib/page-effects.ts.
+    'effect': (props: Record<string, unknown>) => {
+      const str = (k: string) => (typeof props[k] === 'string' ? (props[k] as string) : undefined)
+      return <PageEffect type={str('type')} intensity={str('intensity')} on={str('on')} until={str('until')} duration={str('duration')} />
+    },
     // <helpvideo topic="create-skript">Wie erstelle ich ein neues Skript?</helpvideo>
     // Opens the docked help clip help-<topic>.mp4 (src/lib/help-videos/store.ts).
     'helpvideo': (props: { topic?: string; children?: ReactNode }) =>

@@ -40,6 +40,12 @@ export const CLASS_LIST = 'class'
 export const PLUGIN_SHARE_UPDATED = 'plugin-share-updated'
 /** Window event fired by scored components; leaderboards on the page listen. */
 export const PAGE_SCORE = 'page-score'
+/**
+ * Window event fired by a <leaderboard> when the viewer climbs to rank 1 (not on
+ * the first load, so reopening the page while leading doesn't replay it).
+ * <effect on="leaderboard-top"> listens (page-effect.tsx).
+ */
+export const LEADERBOARD_TOP = 'leaderboard-top'
 
 export interface PageScore {
   componentId: string
