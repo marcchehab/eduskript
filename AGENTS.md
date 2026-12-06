@@ -53,7 +53,7 @@ Multi-tenant education platform. Hierarchy: **User → Collection → Skript →
 
 **Stack:** Next.js 16 (App Router, ES2023, ESM) · PostgreSQL + Prisma 7 (pg adapter) · NextAuth (JWT) · TailwindCSS + Radix · CodeMirror 6 · unified/remark/rehype + KaTeX · Vitest 4 · Husky pre-push.
 
-**Deployment:** Koyeb (managed PostgreSQL + Next.js). Scaleway S3 for user-uploaded snaps.
+**Deployment:** Infomaniak VPS (Geneva) since 2026-10, via Kamal (`config/deploy.yml`, `bin/deploy`) behind Caddy. PostgreSQL 18 runs as a Kamal accessory, backed up with pgbackrest (local repo + Infomaniak S3). User files (teacher files, snaps, imports, videos) live in Infomaniak S3 (`s3.pub1`, Swift S3 layer; migration to Ceph planned, see `MIGRATION-S3.md`). Ops docs: `scripts/ops/` (README, RESTORE, BREAK-GLASS). Local dev still uses Scaleway buckets.
 
 ### Page vs profile fields
 - **Page** (public): `pageSlug`, `pageName`, `pageDescription`
