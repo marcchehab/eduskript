@@ -58,6 +58,8 @@ export interface SkulptConfig {
   __future__?: any
   python3?: boolean
   execLimit?: number
+  /** ms between optional Sk.yield suspensions (lets the browser repaint) */
+  yieldLimit?: number
 }
 
 // Python check types

@@ -3395,6 +3395,15 @@ export const CodeEditor = memo(function CodeEditor({
         __future__: Sk.python3,
         python3: true,
         execLimit: Number.POSITIVE_INFINITY,
+        // Skulpt runs on the main thread (its turtle module draws into the
+        // DOM, so no worker). Without a yield, a busy loop (e.g. a
+        // `while True` timer on time.time()) froze the page: no repaint, no
+        // live output, page effects stalled, and the Stop button could not be
+        // clicked. With yieldLimit Skulpt suspends every 100 ms and
+        // asyncToPromise (below) resumes it via setTimeout. Non-suspendable
+        // call sites (e.g. callbacks Skulpt calls synchronously) ignore the
+        // optional Sk.yield suspension and keep running.
+        yieldLimit: 100,
       } as SkulptConfig)
 
       // Configure turtle graphics if canvas exists. Assign a FRESH
