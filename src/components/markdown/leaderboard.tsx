@@ -16,7 +16,7 @@ import { Pencil, Trophy } from 'lucide-react'
 import { useCurrentSite } from '@/contexts/current-site-context'
 import { useRealtimeEvents } from '@/hooks/use-realtime-events'
 import {
-  CLASS_LIST, PAGE_SCORE, PLUGIN_SHARE_UPDATED,
+  CLASS_LIST, LEADERBOARD_TOP, PAGE_SCORE, PLUGIN_SHARE_UPDATED,
   type PageScore, type ShareEntry, type ShareResults,
 } from '@/lib/plugin-share'
 
@@ -37,6 +37,8 @@ export function Leaderboard({ source = CLASS_LIST, value = 'score', limit = '10'
   const [editing, setEditing] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [nicknameError, setNicknameError] = useState<string | null>(null)
+  // The viewer's rank at the last load; undefined = nothing loaded yet.
+  const lastRank = useRef<number | null | undefined>(undefined)
 
   const load = useCallback(async () => {
     if (status !== 'authenticated' || !siteId) return
@@ -45,7 +47,13 @@ export function Leaderboard({ source = CLASS_LIST, value = 'score', limit = '10'
     try {
       const res = await fetch(`/api/plugin-share?${params}`)
       if (!res.ok) throw new Error(String(res.status))
-      setResults(await res.json())
+      const data: ShareResults = await res.json()
+      const rank = data.self && data.self.value > 0 ? data.self.rank : null
+      if (lastRank.current !== undefined && rank === 1 && lastRank.current !== 1) {
+        window.dispatchEvent(new CustomEvent(LEADERBOARD_TOP, { detail: { source } }))
+      }
+      lastRank.current = rank
+      setResults(data)
       setFailed(false)
     } catch {
       setFailed(true)

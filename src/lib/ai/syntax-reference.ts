@@ -639,6 +639,19 @@ New: [Atlas](https://atlas.eduskript.org) maps every public Eduskript site.
 
 **Attributes (all optional):** \`id\` — keys the viewer's dismiss state (default: hash of the text, so new wording re-shows it); \`dismissible\` — \`false\` removes the close button; \`color\` — background: a palette name (\`paper\` = page background, \`muted\` = muted UI surface, or \`yellow|green|blue|pink|orange|red|purple\` translucent tints; all theme-aware) or any CSS color (default orange); \`text\` — text/link color: a text palette name (\`text\` = the page's normal text color, or \`red|blue|green|orange|purple|…\`; all theme-aware) or any CSS color (default white). Dismissal is stored per browser in localStorage.`)
 
+  // Full-page effects
+  sections.push(`## Page effects
+
+A full-page animated effect over the whole page (snow, rain, confetti …). It never blocks clicks, pens or editors. Self-closing tag, anywhere on the page (one per effect).
+
+\`\`\`html
+<effect type="snow" />
+<effect type="rain_lightning" intensity="light" until="2026-12-24" />
+<effect type="confetti" on="leaderboard-top" />
+\`\`\`
+
+**Attributes:** \`type\` — \`snow\`, \`rain\`, \`rain_lightning\` (alias \`storm\`), \`hearts\`, \`leaves\`, \`bubbles\` (continuous) or \`confetti\`, \`fireworks\` (one show); \`intensity\` — \`light|medium|heavy\` (default medium); \`on\` — \`load\` (default) or \`leaderboard-top\` (plays when the viewer climbs to rank 1 of a \`<leaderboard>\` on the page); \`duration\` — seconds a continuous effect runs (default: forever on load, 8 s on leaderboard-top); \`until\` — \`YYYY-MM-DD\`, hidden after that day. Off for viewers with reduced motion; a small button bottom-left lets viewers turn continuous effects off (remembered per browser). Not printed.`)
+
   // Assess (answer + AI feedback)
   sections.push(`## Assess (section answers, AI feedback)
 
@@ -1150,6 +1163,8 @@ export function getCondensedSyntaxReference(): string {
 **Banner:** \`<banner [id="..."] [dismissible="false"] [color="orange|muted|paper|#hex"] [text="text|red|#hex"]>inline markdown</banner>\` on its own lines, first on the page — sticky announcement bar at the top edge; viewers can dismiss it (remembered per browser, keyed by id or text).
 
 **Assess / AI feedback:** \`<assess [points="4"] [ai] [prompt="teacher instructions for the AI"] [id="a1"] [label="Check my solution"] />\` after an h2 exercise = the section's answer (pen strokes in the section, or an attached photo/screenshot). \`points\` = graded by the teacher (answer saved on hand-in; teacher sees strokes, image, the section's \`<solution>\` and a score field). \`ai\` = button that sends the pen strokes above the tag back to the previous h1/h2 (rendered to an image) + that markdown, nothing below the tag, to a vision model for feedback; pasting a screenshot (hover box, Ctrl+V) or a photo works too; with \`points\` the AI also suggests points. Without \`ai\`: no AI button, photo/screenshot attach only. \`<ai-feedback …>\` = alias of \`<assess ai …>\`. Reference solution = the \`<solution>\` blocks after the tag up to the next tag or h1/h2 (the first tag of an h2 also gets those above it); \`<solution hidden>\` = AI + grading teacher only, not revealed; visible \`<solution>\` = the AI may reveal it. Several tags per page map by position (\`id\` optional); AI feedback needs no login.
+
+**Page effects:** \`<effect type="snow|rain|rain_lightning|hearts|leaves|bubbles|confetti|fireworks" [intensity="light|medium|heavy"] [on="load|leaderboard-top"] [duration="8"] [until="2026-12-24"] />\` — full-page canvas effect, never blocks clicks; \`leaderboard-top\` plays when the viewer reaches rank 1 of a \`<leaderboard>\` on the page.
 
 **Ping:** \`<ping [host="wairualodge.co.nz"] [count="4"] [os="linux|macos|windows"] />\` — interactive terminal; students type \`ping [-c N] host\`. Server-side TCP connect (not ICMP; works where school wifi blocks ICMP). RTT/IP/loss are real; \`host\` auto-runs a demo; requires login; private addresses blocked; top-right button switches OS style.
 
