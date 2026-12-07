@@ -127,8 +127,28 @@ function loadCorsSafeImage(src: string): Promise<HTMLImageElement | null> {
     img.crossOrigin = 'anonymous'
     img.onload = () => resolve(img)
     img.onerror = () => resolve(null)
-    img.src = src
+    img.src = corsCacheKey(src)
   })
+}
+
+/**
+ * S3 (Infomaniak Swift) sends Access-Control-Allow-Origin only when the
+ * request carries an Origin, without `Vary: Origin`, and with a one-year
+ * immutable cache. The page's own <img> (no crossorigin) caches the response
+ * WITHOUT the header; Chrome and Safari then reuse that entry for the CORS
+ * load, it fails, and the image silently dropped out of the capture (Firefox
+ * keys the two separately, so it worked there). A distinct query string gives
+ * the CORS load its own cache entry. Swift ignores unknown query params.
+ */
+function corsCacheKey(src: string): string {
+  try {
+    const url = new URL(src, window.location.href)
+    if (url.origin === window.location.origin || !/^https?:$/.test(url.protocol)) return src
+    url.searchParams.set('cors', '1')
+    return url.toString()
+  } catch {
+    return src
+  }
 }
 
 /**
