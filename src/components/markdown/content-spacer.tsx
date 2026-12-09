@@ -53,6 +53,37 @@ function buildTag(id: string | undefined, height: number, pattern: SpacerPattern
   return `<spacer${idAttr} pattern="${pattern}" height="${Math.round(height)}"${printAttr} />`
 }
 
+/**
+ * Print view: the pattern as real SVG lines. The CSS gradient tiles of the
+ * screen version end up as tiling patterns in the PDF, which PDF viewers and
+ * printers rasterize at low resolution: the lines came out blurry. Same
+ * geometry as the .spacer-* gradients in globals.css.
+ */
+function PrintPattern({ pattern, height }: { pattern: SpacerPattern; height: number }) {
+  if (pattern === 'blank') return null
+  const stroke = { stroke: 'var(--spacer-line-color)', strokeWidth: 1 }
+  const ys = (step: number) => Array.from({ length: Math.floor(height / step) + 1 }, (_, i) => i * step + 0.5)
+  // Wide enough for the 1280px paper; the svg clips the rest.
+  const xs = (step: number) => Array.from({ length: Math.ceil(1400 / step) + 1 }, (_, i) => i * step + 0.5)
+  return (
+    <svg aria-hidden className="spacer-print-pattern pointer-events-none absolute inset-0 h-full w-full overflow-hidden" data-pattern={pattern}>
+      {pattern === 'lines' && ys(24).map(y => <line key={y} x1="0" x2="100%" y1={y} y2={y} style={stroke} />)}
+      {pattern === 'checkered' && (
+        <>
+          {ys(23).map(y => <line key={`h${y}`} x1="0" x2="100%" y1={y} y2={y} style={stroke} />)}
+          {xs(23).map(x => <line key={`v${x}`} x1={x} x2={x} y1="0" y2="100%" style={stroke} />)}
+          {/* Closing right and bottom lines (the inset shadow on screen). */}
+          <line x1="100%" x2="100%" y1="0" y2="100%" transform="translate(-0.5 0)" style={stroke} />
+          <line x1="0" x2="100%" y1={height - 0.5} y2={height - 0.5} style={stroke} />
+        </>
+      )}
+      {pattern === 'dots' && ys(25).flatMap(y => xs(25).map(x => (
+        <circle key={`${x}-${y}`} cx={x + 12} cy={y + 12} r="1" style={{ fill: 'var(--spacer-line-color)' }} />
+      )))}
+    </svg>
+  )
+}
+
 export function ContentSpacer({ id, height, pattern, printHeight: printHeightProp, onChange, sourceLineStart, sourceLineEnd }: ContentSpacerProps) {
   // Pending undo shows the previous print height at once (print-edit-state.ts).
   const printHeight = usePrintOverride(`height:${sourceLineStart}`, printHeightProp)
@@ -169,19 +200,22 @@ export function ContentSpacer({ id, height, pattern, printHeight: printHeightPro
     onChange?.(id, '')
   }, [onChange, id])
 
+  const shownHeight = printing ? (printDrag ?? printPx ?? currentHeight) : currentHeight
+
   const dataAttrs: Record<string, string> = {}
   if (sourceLineStart) dataAttrs['data-source-line-start'] = sourceLineStart
   if (sourceLineEnd) dataAttrs['data-source-line-end'] = sourceLineEnd
 
   return (
     <div
-      className={`spacer-element spacer-${pattern} group relative my-4 rounded-md ${onChange ? 'ring-1 ring-border/60' : ''}`}
-      style={{ height: `${printing ? (printDrag ?? printPx ?? currentHeight) : currentHeight}px` }}
+      className={`spacer-element spacer-${pattern} ${printing ? 'spacer-vector' : ''} group relative my-4 rounded-md ${onChange ? 'ring-1 ring-border/60' : ''}`}
+      style={{ height: `${shownHeight}px` }}
       // Print view: strokes below this spacer move by the height difference
       // (section-anchored-strokes.tsx, data-print-online-height).
       data-print-online-height={printing && (printDrag ?? printPx) ? currentHeight : undefined}
       {...dataAttrs}
     >
+      {printing && <PrintPattern pattern={pattern} height={shownHeight} />}
       {/* Print preview (editors): height handle at the bottom. */}
       {canPrintEdit && (
         <>

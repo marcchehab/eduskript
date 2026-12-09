@@ -1752,6 +1752,13 @@ body.stickme-pinned .floating-page-controls {
   background-size: 25px 25px;
 }
 
+/* Print view: the pattern is drawn as SVG lines (PrintPattern in
+   content-spacer.tsx), the gradients would print blurry. */
+.spacer-element.spacer-vector {
+  background-image: none;
+  box-shadow: none;
+}
+
 /* Smaller pattern variants for toolbar preview swatches (fits in 32x32 boxes).
  * Uses stronger line color so patterns are visible at small scale. */
 .spacer-preview .spacer-element {
