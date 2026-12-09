@@ -32,3 +32,26 @@ describe('FlexItem width', () => {
     expect(c.className).not.toContain('grow-0')
   })
 })
+
+describe('Flex direction', () => {
+  it('stacks below md and goes side by side on md+ and in print', () => {
+    const { container } = render(<Flex><FlexItem>a</FlexItem></Flex>)
+    const cls = (container.firstChild as HTMLElement).className
+    expect(cls).toContain('flex-col')
+    expect(cls).toContain('md:flex-row')
+    expect(cls).toContain('print:flex-row')
+  })
+
+  it('keeps direction="column" a column everywhere', () => {
+    const { container } = render(<Flex direction="column"><FlexItem>a</FlexItem></Flex>)
+    const cls = (container.firstChild as HTMLElement).className
+    expect(cls).toContain('flex-col')
+    expect(cls).not.toContain('flex-row')
+  })
+
+  it('applies an item width in print too', () => {
+    const { container } = render(<Flex><FlexItem width="30%">a</FlexItem></Flex>)
+    const item = (container.firstChild as HTMLElement).firstChild as HTMLElement
+    expect(item.className).toContain('print:w-(--flex-item-width)')
+  })
+})

@@ -66,10 +66,10 @@ export function FlexItem({ children, className, style, width, grow, ...dataAttrs
         'min-w-0 [&>*:first-child]:mt-0!',
         doesGrow ? 'grow' : 'grow-0',
         doesGrow && !width && 'basis-0',
-        // `width` only takes effect at md+, matching Flex's own flex-col->md:flex-row
-        // breakpoint — applying it unconditionally (as a plain inline style) clamped
-        // items to e.g. 32% even while stacked full-width below md.
-        width && 'w-full md:w-(--flex-item-width)',
+        // `width` only takes effect at md+ (and in print), matching Flex's own
+        // flex-col->md:flex-row breakpoint — applying it unconditionally (as a plain
+        // inline style) clamped items to e.g. 32% even while stacked full-width below md.
+        width && 'w-full md:w-(--flex-item-width) print:w-(--flex-item-width)',
         className
       )}
       style={{ ...(width ? { '--flex-item-width': itemWidth(width) } as CSSProperties : {}), ...style }}
@@ -128,13 +128,15 @@ export function Flex({
     <div
       className={cn(
         'flex',
-        direction === 'row' ? 'flex-row' : 'flex-col',
+        // Row: stack on mobile, side-by-side on md+. Printed pages are narrower
+        // than md (A4 ≈ 700 CSS px) while the on-screen print preview is not, so
+        // without print:flex-row the paper stacked what the preview showed side
+        // by side. Column stays a column everywhere.
+        direction === 'column' ? 'flex-col' : 'flex-col md:flex-row print:flex-row',
         doesWrap ? 'flex-wrap' : 'flex-nowrap',
         gapMap[gap],
         justifyMap[justify],
         alignMap[align],
-        // Stack on mobile, side-by-side on md+
-        'flex-col md:flex-row',
         className
       )}
       style={{ '--flex-gap': gapLength[gap], ...style } as CSSProperties}
