@@ -2222,6 +2222,149 @@ div>.ui-dialog-titlebar {
   background-color: var(--callout-discuss-accent) !important;
 }
 
+/* Compact callout style, like <solution> (solution.tsx): 1px border in the
+   type colour, faint tint, bold coloured title instead of a filled bar.
+   Applies to the sober and latex site styles and to every margin box
+   (`|margin`); Fancy (modern/classic) and unthemed .prose-theme (editor
+   preview without a site style, AI chat, slides) keep the filled title bar.
+   Both prefixes are :where() so specificity equals the plain selectors. Overrides the per-type rules
+   above (which still set border colour/title background, now neutralised).
+   --cc = type colour. MOP-7 keeps its hazard-stripe title bar.
+   Annotation note: callout heights changed with this style; strokes drawn
+   inside a callout before it can sit a few px off. */
+.prose-theme blockquote.callout { --cc: var(--callout-quote); }
+.prose-theme blockquote.callout-note { --cc: var(--callout-note); }
+.prose-theme blockquote.callout-abstract { --cc: var(--callout-summary); }
+.prose-theme blockquote.callout-info,
+.prose-theme blockquote.callout-todo { --cc: var(--callout-info); }
+.prose-theme blockquote.callout-tip { --cc: var(--callout-important); }
+.prose-theme blockquote.callout-success { --cc: var(--callout-done); }
+.prose-theme blockquote.callout-question { --cc: var(--callout-question); }
+.prose-theme blockquote.callout-warning { --cc: var(--callout-warning); }
+.prose-theme blockquote.callout-failure { --cc: var(--callout-fail); }
+.prose-theme blockquote.callout-danger { --cc: var(--callout-danger); }
+.prose-theme blockquote.callout-bug { --cc: var(--callout-bug); }
+.prose-theme blockquote.callout-example,
+.prose-theme blockquote.callout-model,
+.prose-theme blockquote.callout-predict,
+.prose-theme blockquote.callout-test,
+.prose-theme blockquote.callout-generalize { --cc: var(--callout-example); }
+.prose-theme blockquote.callout-discuss { --cc: var(--callout-discuss); }
+.prose-theme blockquote.callout-idea { --cc: var(--callout-idea); }
+.prose-theme blockquote.callout-code { --cc: var(--callout-code); }
+.prose-theme blockquote.callout-mop7 { --cc: #f5c400; }
+
+/* [class] raises specificity above the per-type rules further down
+   (idea, question, … set border-left 6px !important after this block). */
+:where([data-typography="sober"], [data-typography="latex"]) .prose-theme blockquote.callout[class],
+.prose-theme blockquote.callout:where(.callout-margin)[class] {
+  margin: 16px 0;
+  border: 1px solid color-mix(in srgb, var(--cc) 35%, transparent) !important;
+  border-radius: 0.5rem !important;
+  background: color-mix(in srgb, var(--cc) 6%, transparent);
+}
+:where([data-typography="sober"], [data-typography="latex"]) .prose-theme blockquote.callout:not(.callout-mop7) > .callout-title,
+.prose-theme blockquote.callout:where(.callout-margin):not(.callout-mop7) > .callout-title {
+  background: none !important;
+  color: color-mix(in srgb, var(--cc) 65%, hsl(var(--foreground))) !important;
+  /* Same padding open and folded: a padding switch on fold made the
+     grid-rows animation jump. */
+  padding: 8px 14px 6px;
+  gap: 8px;
+  font-size: 0.95em;
+  font-weight: 700;
+}
+:where([data-typography="sober"], [data-typography="latex"]) .prose-theme blockquote.callout > .callout-title > div > span > span,
+.prose-theme blockquote.callout:where(.callout-margin) > .callout-title > div > span > span {
+  padding: 0 !important;
+}
+:where([data-typography="sober"], [data-typography="latex"]) .prose-theme blockquote.callout > .callout-title svg,
+.prose-theme blockquote.callout:where(.callout-margin) > .callout-title svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+:where([data-typography="sober"], [data-typography="latex"]) .prose-theme blockquote.callout .callout-content,
+.prose-theme blockquote.callout:where(.callout-margin) .callout-content,
+:where([data-typography="sober"], [data-typography="latex"]) .prose-theme blockquote.callout-foldable .callout-content,
+.prose-theme blockquote.callout-foldable:where(.callout-margin) .callout-content {
+  padding: 0 14px 10px;
+}
+:where([data-typography="sober"], [data-typography="latex"]) .prose-theme blockquote.callout-foldable.callout-folded .callout-content,
+.prose-theme blockquote.callout-foldable:where(.callout-margin).callout-folded .callout-content {
+  padding: 0 14px;
+}
+:where([data-typography="sober"], [data-typography="latex"]) .prose-theme blockquote.callout .callout-content > :first-child,
+.prose-theme blockquote.callout:where(.callout-margin) .callout-content > :first-child {
+  margin-top: 0;
+}
+:where([data-typography="sober"], [data-typography="latex"]) .prose-theme blockquote.callout .callout-content > :last-child,
+.prose-theme blockquote.callout:where(.callout-margin) .callout-content > :last-child {
+  margin-bottom: 0;
+}
+
+/* `> [!type|margin]` (remark-plugins/callouts.ts): box in the paper's right
+   padding (192px, .paper-responsive px-48). Float with a negative right
+   margin larger than its width, so it takes no space in the text column
+   (text does not wrap around it) and sits level with the block after it.
+   clear:right stacks consecutive margin boxes instead of overlapping them.
+   Paper layout only: in reflow mode, print (48px margin) and the editor
+   preview (no #paper) it stays an inline box.
+   Annotations: the float moves no text, so paper coordinates are unchanged;
+   its own data-section-id top equals the next block's top.
+   Same look as inline callouts, only smaller. */
+.prose-theme blockquote.callout-margin {
+  font-size: 0.85em;
+  line-height: 1.45;
+}
+#paper .prose-theme blockquote.callout-margin {
+  float: right;
+  clear: right;
+  width: 172px;
+  margin: 0.25rem -184px 0.75rem 0;
+}
+.prose-theme blockquote.callout.callout-margin > .callout-title {
+  background: none !important;
+  color: color-mix(in srgb, var(--cc) 65%, hsl(var(--foreground))) !important;
+  font-weight: 700;
+  padding: 4px 10px 0;
+  gap: 6px;
+  font-size: 0.9em;
+  hyphens: auto;
+}
+.prose-theme blockquote.callout.callout-margin > .callout-title:last-child {
+  padding-bottom: 4px;
+}
+.prose-theme blockquote.callout.callout-margin > .callout-title > div > span > span {
+  padding: 0 !important;
+}
+.prose-theme blockquote.callout-margin .callout-title svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+.prose-theme blockquote.callout-margin .callout-content {
+  padding: 2px 10px 6px;
+  font-weight: 400;
+}
+.prose-theme blockquote.callout-margin .callout-content > :first-child {
+  margin-top: 0;
+}
+.prose-theme blockquote.callout-margin .callout-content > :last-child {
+  margin-bottom: 0;
+}
+.reflow-mode #paper .prose-theme blockquote.callout-margin,
+.print-layout #paper .prose-theme blockquote.callout-margin {
+  float: none;
+  width: auto;
+  margin: 20px 0;
+}
+@media print {
+  #paper .prose-theme blockquote.callout-margin {
+    float: none;
+    width: auto;
+    margin: 20px 0;
+  }
+}
+
 /* MOP-7 (Kara course): yellow/black hazard stripe title bar, same in light and dark */
 .prose-theme blockquote.callout-mop7 {
   border-left: 6px solid #f5c400 !important;

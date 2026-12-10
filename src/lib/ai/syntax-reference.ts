@@ -57,6 +57,8 @@ PascalCase/camelCase doesn't error — the parser silently lowercases both tag A
 
 Syntax: \`> [!type] Title text here\` (title on same line!)
 Collapsible: \`> [!type]- Title\` (closed) or \`> [!type]+ Title\` (open)
+Margin box: \`> [!type|margin] Title\` puts a small box in the right page margin, level with the block after it (inline in reading mode and print). Works with every type.
+Wheel of science (which step students do themselves): \`model\`, \`predict\`, \`test\`, \`generalize\` (German: modell, vorhersagen, prüfen/pruefen, verallgemeinern), usually as \`> [!vorhersagen|margin]\` right before the task; without a title the keyword is the title.
 
 **Base types:** ${baseTypes.join(', ')}
 
@@ -1067,6 +1069,7 @@ export function getCondensedSyntaxReference(): string {
   - Types: ${baseTypes.join(', ')}
   - Aliases: lernziele→success, hint→tip, exercise→abstract
   - Collapsible: \`> [!type]-\` (closed) or \`> [!type]+\` (open)
+  - Margin box: \`> [!type|margin] Title\` (right page margin, level with the next block); wheel-of-science steps model/predict/test/generalize (de: modell/vorhersagen/prüfen/verallgemeinern), e.g. \`> [!vorhersagen|margin]\`
   - WRONG: \`> [!tip]\\n> **Title**\` - NEVER put title on new line!
 
 **Code Editors:** \`\`\`language editor [single] [exam] [output-only] [id="x"] [file="name.py"] [assets="a.csv,b.png"] [allow-upload] [accept="..."] [toolbox="befehle.py"] [db="file.db"] [solution="SELECT ..."] [schema-image="name"] [height="500"]\`\`\` — \`output-only\` auto-runs on load and shows just the output/plot (collapsed code, expandable); great for matplotlib figures.

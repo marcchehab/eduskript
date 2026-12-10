@@ -659,6 +659,31 @@ console.log("second")
       expect(html).toContain('callout-foldable')
       expect(html).toContain('callout-folded')
     })
+
+    it('reads |margin metadata as an extra class after the type class', async () => {
+      const html = await renderCallout('> [!tip|margin] Side\n> body\n')
+      expect(html).toContain('class="callout callout-tip callout-margin"')
+      expect(html).toContain('Side')
+    })
+
+    it('ignores unknown metadata', async () => {
+      const html = await renderCallout('> [!tip|wide] Side\n')
+      expect(html).toContain('class="callout callout-tip"')
+    })
+
+    it('maps German wheel keywords and uses the keyword as default title', async () => {
+      const html = await renderCallout('> [!prüfen|margin]\n> Miss nach.\n')
+      expect(html).toContain('class="callout callout-test callout-margin"')
+      expect(html).toContain('>Prüfen<')
+      expect(html).toContain('Miss nach.')
+    })
+
+    it('keeps an explicit title on wheel callouts', async () => {
+      const html = await renderCallout('> [!vorhersagen] Was zeigt der Sensor?\n')
+      expect(html).toContain('callout-predict')
+      expect(html).toContain('Was zeigt der Sensor?')
+      expect(html).not.toContain('>Vorhersagen<')
+    })
   })
 })
 

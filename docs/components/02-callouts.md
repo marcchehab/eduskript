@@ -195,3 +195,19 @@ A code block (just shown), then a runnable editor (collapsed) for verification.
 | Expanded but collapsible | `> [!tip]+ See details` |
 | Multi-paragraph | Continue with `>` on each line |
 | Multi-line content | `>` empty line between paragraphs |
+| Box in the right page margin | `> [!tip\|margin] Title` |
+
+## Margin boxes
+
+Add `|margin` after the type and the callout becomes a small box in the right page margin, level with the block right after it. Works with every type. In reading mode and in print the box stays in the text.
+
+```markdown
+> [!predict|margin]
+> Sketch a(t) before you measure.
+
+Drop the phone and measure the acceleration.
+```
+
+### Wheel of science
+
+Four types mark which step of the wheel of science students do themselves: `model`, `predict`, `test` and `generalize` (German keywords: `modell`, `vorhersagen`, `prüfen`/`pruefen`, `verallgemeinern`). The icon shows the step on the wheel. Without a title, the keyword becomes the title.

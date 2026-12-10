@@ -195,3 +195,19 @@ Ein Code-Block (nur angezeigt), dann ein ausführbarer Editor (eingeklappt) zur 
 | Ausgeklappt, aber einklappbar | `> [!tip]+ See details` |
 | Mehrere Absätze | Mit `>` auf jeder Zeile fortfahren |
 | Mehrzeiliger Inhalt | Leere `>`-Zeile zwischen Absätzen |
+| Box am rechten Seitenrand | `> [!tip\|margin] Titel` |
+
+## Boxen am Seitenrand
+
+Mit `|margin` nach dem Typ steht ein Callout als kleine Box im rechten Seitenrand, auf Höhe des Blocks, der direkt danach folgt. Das geht mit jedem Typ. Im Lesemodus und im Druck steht die Box normal im Text.
+
+```markdown
+> [!vorhersagen|margin]
+> Skizziere a(t), bevor du misst.
+
+Lass das Handy fallen und miss die Beschleunigung.
+```
+
+### Rad der Wissenschaft
+
+Vier Typen markieren, welchen Schritt im Rad der Wissenschaft die Schülerinnen und Schüler gerade selbst machen: `modell`, `vorhersagen`, `prüfen` (auch `pruefen`) und `verallgemeinern` (englisch `model`, `predict`, `test`, `generalize`). Das Icon zeigt den Schritt im Rad. Ohne Titel wird das Schlüsselwort zum Titel.

@@ -22,6 +22,26 @@ import {
   Bot,
 } from 'lucide-react'
 
+// Wheel of science (Model → Predict → Test → Generalize → Model), clockwise
+// like the classroom poster: model left, predict top, test right, generalize
+// bottom. The step the students do themselves is the filled dot.
+const WHEEL_STEPS = { model: [5, 12], predict: [12, 5], test: [19, 12], generalize: [12, 19] } as const
+function wheelIcon(step: keyof typeof WHEEL_STEPS) {
+  function WheelIcon({ className }: { className?: string }) {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className} aria-hidden="true">
+        <circle cx="12" cy="12" r="7" opacity="0.6" />
+        {Object.entries(WHEEL_STEPS).map(([k, [x, y]]) =>
+          k === step
+            ? <circle key={k} cx={x} cy={y} r="4" fill="currentColor" stroke="none" />
+            : <circle key={k} cx={x} cy={y} r="1.6" fill="currentColor" stroke="none" />
+        )}
+      </svg>
+    )
+  }
+  return WheelIcon
+}
+
 // Icon mapping for callout types
 const calloutIcons: Record<string, React.ComponentType<{ className?: string }>> = {
   note: FileText,
@@ -40,6 +60,10 @@ const calloutIcons: Record<string, React.ComponentType<{ className?: string }>> 
   discuss: MessageCircle,
   todo: ListTodo,
   mop7: Bot,
+  model: wheelIcon('model'),
+  predict: wheelIcon('predict'),
+  test: wheelIcon('test'),
+  generalize: wheelIcon('generalize'),
 }
 
 interface CalloutProps {
