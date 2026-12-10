@@ -81,6 +81,7 @@ import { sendWelcomeEmail } from '@/lib/trial-emails'
 import { seedOnboardingSkript } from '@/lib/seed-demo-content'
 import { CACHE_TAGS } from './cached-queries'
 import { notifyAdminsOfNewTeacher } from '@/lib/email'
+import { newSiteTheme } from '@/lib/settings'
 
 const log = createLogger('auth:create-user')
 
@@ -408,7 +409,7 @@ export function PrivacyAdapter(options: PrivacyAdapterOptions): Adapter {
         // to claim their page from the dashboard.
         if (pageSlug) {
           await prisma.site.create({
-            data: { slug: pageSlug, userId: createdUser.id },
+            data: { slug: pageSlug, userId: createdUser.id, ...newSiteTheme() },
           })
 
           // Bust any cached `null` for this pageSlug. If anything hit

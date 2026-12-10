@@ -10,7 +10,7 @@ import { invalidateSlugAliases, isSiteSlugTaken, recordSiteSlugRename } from '@/
 import { resolveOwnedSite } from '@/lib/sites'
 import { withDatabaseConnection } from '@/lib/db-connection'
 import { CACHE_TAGS } from '@/lib/cached-queries'
-import { readExtraSettings, mergeExtraSettings } from '@/lib/settings'
+import { readExtraSettings, mergeExtraSettings, newSiteTheme } from '@/lib/settings'
 import { z } from 'zod'
 import { patchSiteExtraSettings } from '@/lib/settings.server'
 
@@ -305,7 +305,12 @@ export async function PATCH(request: NextRequest) {
               data: {
                 slug: (validatedData.pageSlug ?? newSlug)!,
                 userId: session.user.id,
+                ...newSiteTheme(),
                 ...siteUpdate,
+                extraSettings: {
+                  ...newSiteTheme().extraSettings,
+                  ...((siteUpdate.extraSettings as Record<string, unknown> | undefined) ?? {}),
+                },
               },
               select: siteSelect,
             })

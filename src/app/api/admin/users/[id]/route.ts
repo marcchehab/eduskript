@@ -8,6 +8,7 @@ import bcrypt from 'bcryptjs'
 import { createTrialSubscription } from '@/lib/trial'
 import { revalidateUserSites } from '@/lib/billing-revalidate'
 import { assertPioneerGrantable, grantPioneer, PioneerGrantError, PIONEER_PLAN_SLUG } from '@/lib/pioneer'
+import { newSiteTheme } from '@/lib/settings'
 
 // GET /api/admin/users/[id] - Get single user
 export async function GET(
@@ -223,7 +224,7 @@ export async function PATCH(
           }
         } else {
           const created = await tx.site.create({
-            data: { slug: pageSlug, userId: id },
+            data: { slug: pageSlug, userId: id, ...newSiteTheme() },
           })
           siteSlug = created.slug
         }

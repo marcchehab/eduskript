@@ -7,6 +7,7 @@ import { CACHE_TAGS } from '@/lib/cached-queries'
 import { createTrialSubscription } from '@/lib/trial'
 import { seedOnboardingSkript } from '@/lib/seed-demo-content'
 import bcrypt from 'bcryptjs'
+import { newSiteTheme } from '@/lib/settings'
 
 // GET /api/admin/users - List all users
 export async function GET() {
@@ -213,7 +214,7 @@ export async function POST(request: Request) {
         // Mirror the display name on Site.pageName so the public page
         // renders the teacher's name on first load (no separate edit step).
         const site = await tx.site.create({
-          data: { slug: pageSlug, userId: u.id, pageName: name },
+          data: { slug: pageSlug, userId: u.id, pageName: name, ...newSiteTheme() },
         })
         siteSlug = site.slug
       }

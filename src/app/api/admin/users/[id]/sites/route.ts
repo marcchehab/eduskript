@@ -3,6 +3,7 @@ import { requireAdmin } from '@/lib/admin-auth'
 import { prisma } from '@/lib/prisma'
 import { isSiteSlugTaken } from '@/lib/site-slugs'
 import { PRIMARY_SITE_ORDER } from '@/lib/sites'
+import { newSiteTheme } from '@/lib/settings'
 
 // Slugs that would collide with app routes. Mirrors the reserved list used at
 // signup (see src/lib/auth.ts).
@@ -77,7 +78,7 @@ export async function POST(
   const nextOrder = (maxOrder._max.order ?? -1) + 1
 
   const site = await prisma.site.create({
-    data: { slug: rawSlug, userId: id, pageName, order: nextOrder },
+    data: { slug: rawSlug, userId: id, pageName, order: nextOrder, ...newSiteTheme() },
     select: { id: true, slug: true, pageName: true, order: true },
   })
 

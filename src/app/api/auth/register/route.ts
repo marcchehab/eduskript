@@ -11,6 +11,7 @@ import { validatePassword } from '@/lib/password-validation'
 import { createTrialSubscription } from '@/lib/trial'
 import { seedOnboardingSkript } from '@/lib/seed-demo-content'
 import { CACHE_TAGS } from '@/lib/cached-queries'
+import { newSiteTheme } from '@/lib/settings'
 
 /**
  * Generates a page slug from an email address
@@ -165,7 +166,7 @@ export async function POST(request: NextRequest) {
         },
       })
       await tx.site.create({
-        data: { slug: pageSlug, userId: u.id, pageLanguage },
+        data: { slug: pageSlug, userId: u.id, pageLanguage, ...newSiteTheme() },
       })
       return u
     })

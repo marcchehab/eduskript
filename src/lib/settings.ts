@@ -107,6 +107,18 @@ export function defaultBodyFont(preset: ThemePreset): BodyFont {
   }
 }
 
+/**
+ * Theme fields for a newly created Site: Sober headings with Roboto Slab body
+ * text. Spread into every prisma.site.create (register, admin, profile,
+ * privacy adapter). Existing sites keep their stored values; NULL/unknown
+ * typographyPreference still renders as 'modern' (parseThemePreset), and
+ * the column default stays 'modern', so a create that forgets this helper
+ * gets Fancy.
+ */
+export function newSiteTheme(): { typographyPreference: ThemePreset; extraSettings: { bodyFont: BodyFont } } {
+  return { typographyPreference: 'sober', extraSettings: { bodyFont: 'roboto-slab' } }
+}
+
 /** Upper bound for Site.extraSettings.customCss, in characters. */
 export const CUSTOM_CSS_MAX_LENGTH = 50_000
 
