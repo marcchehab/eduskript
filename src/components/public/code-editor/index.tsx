@@ -28,6 +28,7 @@ import { useUserData, useCreateVersion, useVersionHistory, useRestoreVersion, us
 import { userDataService, syncEngine } from '@/lib/userdata'
 import { registerEditor, getMountedIds, subscribeToMounted } from './mounted-registry'
 import { OrphanRow } from './orphan-row'
+import { formatVersionDateTime } from './version-card-display'
 import { fetchLatestOwnCheckpoint, postCheckpoint } from '@/lib/userdata/checkpoints'
 import { useSyncedUserData, useUserDataContext, type SyncedUserDataOptions } from '@/lib/userdata/provider'
 import { useTeacherClass } from '@/contexts/teacher-class-context'
@@ -5732,6 +5733,7 @@ export const CodeEditor = memo(function CodeEditor({
                       className={`group relative shrink-0 w-24 min-h-28 max-h-40 border rounded-lg p-3 transition-all flex flex-col items-center justify-center gap-1 ${
                         isHighlighted ? 'bg-primary/20 border-primary ring-2 ring-primary/50' : 'hover:bg-accent/50'
                       }`}
+                      title={formatVersionDateTime(version.createdAt)}
                     >
                       {/* Sync indicator (top-left): cloud = pushed to server
                           as a checkpoint, local-disk = local IndexedDB only.

@@ -33,6 +33,15 @@ function formatTimeAgo(createdAt: number, now: number): string {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
+/** Full date and time of a version, shown on hover (the card itself only
+ * shows a relative age like "5m"). */
+export function formatVersionDateTime(createdAt: number): string {
+  return new Date(createdAt).toLocaleString(undefined, {
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  })
+}
+
 export function VersionCardDisplay({ version, defaultLabel, onClick }: VersionCardDisplayProps) {
   // Snapshot "now" once at mount — the lazy-init form satisfies
   // react-hooks/purity (Date.now isn't called during render). Slight drift
@@ -73,11 +82,11 @@ export function VersionCardDisplay({ version, defaultLabel, onClick }: VersionCa
         type="button"
         onClick={onClick}
         className={`${baseClasses} text-left transition-colors hover:bg-accent/50 hover:border-primary cursor-pointer`}
-        title="Preview this version in the editor (current state will be autosaved first)"
+        title={`${formatVersionDateTime(version.createdAt)}\nPreview this version in the editor (current state will be autosaved first)`}
       >
         {inner}
       </button>
     )
   }
-  return <div className={baseClasses}>{inner}</div>
+  return <div className={baseClasses} title={formatVersionDateTime(version.createdAt)}>{inner}</div>
 }
