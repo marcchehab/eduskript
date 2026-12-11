@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useSession } from 'next-auth/react'
 import type { ClassSiteSidebar } from '@/lib/class-site-sidebar'
 
@@ -22,6 +22,13 @@ import type { ClassSiteSidebar } from '@/lib/class-site-sidebar'
  * No fetch at all when the site has no class sites or the viewer is not a
  * logged-in student.
  *
+ * Preview: `?classSite=<id>` (the site builder's "View Page" while editing a
+ * class site) shows that structure to anyone, teachers included. Not a
+ * permission question: all structures are in the public HTML anyway. The id
+ * is remembered per site in `previews` (this tab's memory), so it survives
+ * client-side navigation; a reload without the parameter shows the normal
+ * structure again.
+ *
  * Known limits:
  *   - The first paint after a full page load is always the default sidebar
  *     (the HTML is shared ISR output, identical for everyone).
@@ -32,6 +39,17 @@ import type { ClassSiteSidebar } from '@/lib/class-site-sidebar'
 /** key `${userId}:${siteId}` → class-site id (null = default structure). */
 const choices = new Map<string, string | null>()
 const inflight = new Map<string, Promise<void>>()
+/** siteId → class-site id from `?classSite=` (preview). */
+const previews = new Map<string, string>()
+const noSubscribe = () => () => {}
+
+/** Preview id for siteId; a `?classSite=` in the current URL is remembered. Idempotent. */
+function readPreview(siteId: string | null): string | null {
+  if (!siteId) return null
+  const fromUrl = new URLSearchParams(window.location.search).get('classSite')
+  if (fromUrl) previews.set(siteId, fromUrl)
+  return previews.get(siteId) ?? null
+}
 
 /** Forget all known choices of this tab. Call after the student changes their
  *  choice or joins/leaves a class without a full page load. */
@@ -61,6 +79,10 @@ export function useClassSiteStructure(
   classSites: ClassSiteSidebar[] | undefined,
 ): ClassSiteSidebar | null {
   const { data: session } = useSession()
+  // getServerSnapshot = null: the ISR HTML is identical for everyone, so
+  // hydration renders without the preview and React re-renders with it.
+  const previewId = useSyncExternalStore(noSubscribe, () => readPreview(siteId), () => null)
+
   const userId = session?.user?.id
   const isStudent = session?.user?.accountType === 'student'
   const hasClassSites = !!classSites && classSites.length > 0
@@ -78,6 +100,9 @@ export function useClassSiteStructure(
       alive = false
     }
   }, [key, siteId])
+
+  const preview = previewId ? classSites?.find(cs => cs.id === previewId) : undefined
+  if (preview) return preview
 
   const classSiteId = key ? choices.get(key) : undefined
   if (!classSiteId) return null

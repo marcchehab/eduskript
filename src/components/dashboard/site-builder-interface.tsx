@@ -787,9 +787,12 @@ export function SiteBuilderInterface({ context = { type: 'user' }, belowBuilder 
         : session?.user?.pageSlug
           ? `/${session.user.pageSlug}`
           : null
+  // Editing a class site: the preview opens the site with that class site's
+  // structure (?classSite=, read by src/hooks/use-class-site-structure.ts).
+  const previewQuery = context.classSiteId ? `?classSite=${encodeURIComponent(context.classSiteId)}` : ''
   const previewUrl = context.customDomain
-    ? context.customDomain
-    : publicUrlPath ? `${process.env.NEXT_PUBLIC_APP_HOSTNAME}${publicUrlPath}` : null
+    ? `${context.customDomain}${previewQuery}`
+    : publicUrlPath ? `${process.env.NEXT_PUBLIC_APP_HOSTNAME}${publicUrlPath}${previewQuery}` : null
 
   // Syncs a collection rename/recolour (from the site builder's inline
   // editor or the library's) into both places without a full reload.
@@ -809,17 +812,17 @@ export function SiteBuilderInterface({ context = { type: 'user' }, belowBuilder 
     // slug in the path — see src/proxy.ts's rewriteToTeacher/rewriteToOrg),
     // so it takes priority over the eduskript.org/<slug> fallbacks below.
     if (context.customDomain) {
-      window.open(`https://${context.customDomain}`, '_blank')
+      window.open(`https://${context.customDomain}${previewQuery}`, '_blank')
       return
     }
     // Open the public page in a new tab
     if (context.type === 'organization' && context.organizationSlug) {
-      window.open(`${window.location.origin}/org/${context.organizationSlug}`, '_blank')
+      window.open(`${window.location.origin}/org/${context.organizationSlug}${previewQuery}`, '_blank')
     } else if (context.siteSlug) {
       // A specific user site being edited.
-      window.open(`${window.location.origin}/${context.siteSlug}`, '_blank')
+      window.open(`${window.location.origin}/${context.siteSlug}${previewQuery}`, '_blank')
     } else if (session?.user?.pageSlug) {
-      const url = `${window.location.origin}/${session.user.pageSlug}`
+      const url = `${window.location.origin}/${session.user.pageSlug}${previewQuery}`
       window.open(url, '_blank')
     } else {
       // Username not set - show info dialog and redirect to settings
