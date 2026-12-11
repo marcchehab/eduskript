@@ -7,6 +7,7 @@ import { ClassToolbar } from '@/components/teacher/class-toolbar'
 import { ServerMarkdownRenderer } from '@/components/markdown/markdown-renderer.server'
 import { ReflowGate } from '@/components/public/reflow-gate'
 import type { Metadata } from 'next'
+import { siteIconMetadata } from '@/lib/site-icon-metadata'
 import { prisma } from '@/lib/prisma'
 import { getOrgPublishedPage } from '@/lib/cached-queries'
 import { ForkAttribution } from '@/components/public/fork-attribution'
@@ -43,6 +44,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     const orgSite = await prisma.site.findUnique({
       where: { slug: orgSlug },
       select: {
+        pageIcon: true,
+        showIcon: true,
         organization: {
           select: {
             id: true,
@@ -99,6 +102,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       }),
       title: browserTitle,
       description,
+      ...siteIconMetadata(orgSite!.showIcon ? { slug: orgSlug, pageIcon: orgSite!.pageIcon } : null),
       alternates: { canonical },
       openGraph: {
         title: ogTitle,

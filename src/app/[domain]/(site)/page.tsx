@@ -1,6 +1,7 @@
 import { publicContent } from '@/lib/teacher-content'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
+import { siteIconMetadata } from '@/lib/site-icon-metadata'
 import { ServerMarkdownRenderer } from '@/components/markdown/markdown-renderer.server'
 import { ReflowGate } from '@/components/public/reflow-gate'
 import { FrontpageOwnerCta } from '@/components/public/frontpage-owner-cta'
@@ -79,7 +80,7 @@ export async function generateMetadata({ params }: DomainIndexProps): Promise<Me
       description,
       authors: [{ name: teacher.name || 'Unknown' }],
       alternates: { canonical },
-      ...(teacher.pageIcon ? { icons: { icon: teacher.pageIcon } } : {}),
+      ...siteIconMetadata({ slug: domain, pageIcon: teacher.pageIcon }),
       openGraph: {
         title,
         description,

@@ -2,6 +2,7 @@ import { publicContent } from '@/lib/teacher-content'
 import { notFound, permanentRedirect } from 'next/navigation'
 import { currentSlugForAlias } from '@/lib/site-slugs'
 import type { Metadata } from 'next'
+import { siteIconMetadata, teacherOnOrgIcon } from '@/lib/site-icon-metadata'
 import { PublicSiteLayout } from '@/components/public/layout'
 import { ServerMarkdownRenderer } from '@/components/markdown/markdown-renderer.server'
 import { ReflowGate } from '@/components/public/reflow-gate'
@@ -39,7 +40,7 @@ export async function generateMetadata({ params }: OrgTeacherPageProps): Promise
     // Get organization (looked up via its Site, since URL slugs live there).
     const orgSite = await prisma.site.findUnique({
       where: { slug: orgSlug },
-      select: { organization: { select: { id: true, name: true } } }
+      select: { pageIcon: true, showIcon: true, organization: { select: { id: true, name: true } } }
     })
     const organization = orgSite?.organization
 
@@ -62,7 +63,7 @@ export async function generateMetadata({ params }: OrgTeacherPageProps): Promise
       select: {
         name: true,
         bio: true,
-        sites: { where: { slug: pageSlug }, take: 1, select: { pageName: true, pageDescription: true } },
+        sites: { where: { slug: pageSlug }, take: 1, select: { pageName: true, pageDescription: true, pageIcon: true } },
       }
     })
 
@@ -79,6 +80,7 @@ export async function generateMetadata({ params }: OrgTeacherPageProps): Promise
     return {
       title,
       description,
+      ...siteIconMetadata(teacherOnOrgIcon({ slug: pageSlug, pageIcon: teacher.sites[0]?.pageIcon }, { ...orgSite!, slug: orgSlug })),
       openGraph: {
         title,
         description,

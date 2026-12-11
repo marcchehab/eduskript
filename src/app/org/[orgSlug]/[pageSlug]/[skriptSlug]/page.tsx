@@ -4,6 +4,7 @@ import { PublicSiteLayout } from '@/components/public/layout'
 import { ServerMarkdownRenderer } from '@/components/markdown/markdown-renderer.server'
 import { ClassToolbar } from '@/components/teacher/class-toolbar'
 import type { Metadata } from 'next'
+import { siteIconMetadata, teacherOnOrgIcon } from '@/lib/site-icon-metadata'
 import { prisma } from '@/lib/prisma'
 import { PRIMARY_SITE_ORDER } from '@/lib/sites'
 import { getOrgTeacherSkript } from '@/lib/cached-queries'
@@ -47,13 +48,14 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       return { title: 'Skript Not Found', robots: 'noindex' }
     }
 
-    const { organization, teacher, skript } = data
+    const { organization, orgSite, teacher, skript } = data
     const teacherName = teacher.sites[0]?.pageName || teacher.name || 'Teacher'
     const title = `${skript.title} | ${teacherName} | ${organization.name}`
 
     return {
       title,
       description: skript.description || `${skript.title} by ${teacherName}`,
+      ...siteIconMetadata(teacherOnOrgIcon({ slug: pageSlug, pageIcon: teacher.sites[0]?.pageIcon }, { ...orgSite, slug: orgSlug })),
       openGraph: {
         title,
         type: 'website',

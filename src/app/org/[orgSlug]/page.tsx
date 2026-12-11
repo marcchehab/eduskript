@@ -1,6 +1,7 @@
 import { publicContent } from '@/lib/teacher-content'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
+import { siteIconMetadata } from '@/lib/site-icon-metadata'
 import { readExtraSettings } from '@/lib/settings'
 import { PublicSiteLayout } from '@/components/public/layout'
 import { ServerMarkdownRenderer } from '@/components/markdown/markdown-renderer.server'
@@ -106,6 +107,7 @@ export async function generateMetadata({ params }: OrgPageProps): Promise<Metada
       }),
       title,
       description,
+      ...siteIconMetadata(organization.showIcon ? { slug: orgSlug, pageIcon: organization.iconUrl } : null),
       alternates: { canonical },
       openGraph: {
         title,

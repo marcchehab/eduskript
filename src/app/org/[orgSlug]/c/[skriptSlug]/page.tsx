@@ -1,6 +1,7 @@
 import { publicContent } from '@/lib/teacher-content'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
+import { siteIconMetadata } from '@/lib/site-icon-metadata'
 import { prisma } from '@/lib/prisma'
 import { SkriptRedirect } from '@/components/SkriptRedirect'
 import { PublicSiteLayout } from '@/components/public/layout'
@@ -36,7 +37,7 @@ export async function generateMetadata({ params }: SkriptPageProps): Promise<Met
   try {
     const orgSite = await prisma.site.findUnique({
       where: { slug: orgSlug },
-      select: { id: true, organization: { select: { id: true, name: true } } }
+      select: { id: true, pageIcon: true, showIcon: true, organization: { select: { id: true, name: true } } }
     })
     const organization = orgSite?.organization ?? null
 
@@ -71,7 +72,8 @@ export async function generateMetadata({ params }: SkriptPageProps): Promise<Met
 
     return {
       title: `${skript.title} | ${organization.name}`,
-      description: `${skript.title} by ${organization.name}`
+      description: `${skript.title} by ${organization.name}`,
+      ...siteIconMetadata(orgSite!.showIcon ? { slug: orgSlug, pageIcon: orgSite!.pageIcon } : null),
     }
   } catch (error) {
     console.error('Error generating metadata:', error)

@@ -9,6 +9,7 @@ import { ForkAttribution } from '@/components/public/fork-attribution'
 import { getPublicLayers } from '@/lib/public-page-data'
 import { ClassToolbar } from '@/components/teacher/class-toolbar'
 import type { Metadata } from 'next'
+import { siteIconMetadata, teacherOnOrgIcon } from '@/lib/site-icon-metadata'
 import { getOrgTeacherContentPage } from '@/lib/cached-queries'
 import { getTeacherSidebarData } from '@/lib/sidebar-items'
 import { CurrentSiteProvider } from '@/contexts/current-site-context'
@@ -45,13 +46,14 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       return { title: 'Page Not Found', robots: 'noindex' }
     }
 
-    const { organization, teacher, page } = data
+    const { organization, orgSite, teacher, page } = data
     const teacherName = teacher.sites[0]?.pageName || teacher.name || 'Teacher'
     const title = `${page.title} | ${teacherName} | ${organization.name}`
 
     return {
       title,
       description: `${page.title} by ${teacherName}`,
+      ...siteIconMetadata(teacherOnOrgIcon({ slug: pageSlug, pageIcon: teacher.sites[0]?.pageIcon }, { ...orgSite, slug: orgSlug })),
       openGraph: {
         title,
         type: 'article',

@@ -36,6 +36,10 @@ export const rootMetadata: Metadata = {
   metadataBase: APP_BASE,
   title: 'Eduskript - Education Platform',
   description: 'Create and manage educational content with ease',
+  // Default tab/bookmark icon. Sites with their own icon override this via
+  // siteIconMetadata (src/lib/site-icon-metadata.ts). /favicon.ico (public/)
+  // is the same logo for clients that request it directly.
+  icons: { icon: '/eduskript-logo.svg', apple: '/eduskript-logo.png' },
   openGraph: {
     type: 'website',
     siteName: 'Eduskript',

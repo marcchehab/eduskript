@@ -1,6 +1,7 @@
 import { publicContent } from '@/lib/teacher-content'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
+import { siteIconMetadata } from '@/lib/site-icon-metadata'
 import { prisma } from '@/lib/prisma'
 import { SkriptRedirect } from '@/components/SkriptRedirect'
 import { ServerMarkdownRenderer } from '@/components/markdown/markdown-renderer.server'
@@ -71,7 +72,7 @@ export async function generateMetadata({ params }: SkriptPreviewProps): Promise<
     return {
       title: `${skript.title} | ${teacher.name || domain}`,
       description: `${skript.title} by ${teacher.name || domain}`,
-      ...(teacher.pageIcon ? { icons: { icon: teacher.pageIcon } } : {}),
+      ...siteIconMetadata({ slug: domain, pageIcon: teacher.pageIcon }),
       robots: 'noindex, nofollow'
     }
   } catch (error) {

@@ -6,6 +6,7 @@ import {
 } from '@/lib/cached-queries'
 import { PublicPageBody } from '@/components/public/public-page-body'
 import type { Metadata } from 'next'
+import { siteIconMetadata } from '@/lib/site-icon-metadata'
 import { canonicalUrl, canonicalBase } from '@/lib/seo/canonical'
 import { generateExcerpt } from '@/lib/markdown'
 import { JsonLd, learningResourceSchema, breadcrumbSchema } from '@/lib/seo/json-ld'
@@ -98,7 +99,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       description,
       authors: [{ name: teacher.name || 'Unknown' }],
       alternates: { canonical },
-      ...(teacher.pageIcon ? { icons: { icon: teacher.pageIcon } } : {}),
+      ...siteIconMetadata({ slug: domain, pageIcon: teacher.pageIcon }),
       openGraph: {
         title: ogTitle,
         description,
