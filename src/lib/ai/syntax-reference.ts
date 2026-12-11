@@ -984,6 +984,26 @@ Well done.
 - Progress comes from the saved answers, so it survives a reload. Every question needs its own \`id\`.
 - On assignment/exam pages there is no feedback during the attempt, so all steps are shown at once (no gating). Don't use it there.
 
+**Locks** (escape room, \`<lock>\` + \`<key>\`): content stays hidden until puzzles are solved. A puzzle is anything with an \`id\`: a \`<key>\` code word, a \`<question>\` answered correctly, a python editor whose check passes (all stages), an SQL editor with \`solution=\` that is correct, a Kara level (≥1 star).
+
+\`\`\`markdown
+<key id="tatwaffe" answer="Brecheisen | Stemmeisen" placeholder="Tatwaffe?" />
+
+<lock requires="tatwaffe">
+Only this paragraph is locked.
+</lock>
+
+<lock requires="blut, dna" hint="Solve the blood type and the DNA match first.">
+## Verhör
+A whole section, may contain further puzzles.
+</lock>
+\`\`\`
+
+- \`requires="a, b"\`: all must be solved. \`requires="tatort/a"\`: puzzle \`a\` on the page with slug \`tatort\` in the same skript.
+- \`<lock page requires="…" />\` anywhere on a page locks the whole page (it stays in the sidebar).
+- \`<key>\`: \`answer\` alternatives separated by \`|\`; case, accents and extra spaces are ignored. Optional \`label\`, \`placeholder\`.
+- A curtain, not real security: locked content and key answers are in the page source. Open for authors in the editor, on assignment/exam pages and in print; teachers can reveal it and see a class bar (who unlocked it).
+
 **Migration:** If you encounter \`<Option>\`, \`<quiz-option>\`, or any PascalCase variant, convert them to \`<answer>\`.
 
 **Do NOT use** the \`:::quiz\` fence syntax — it is not implemented.`)
@@ -1123,6 +1143,8 @@ export function getCondensedSyntaxReference(): string {
   - Use \`correct="true"\` to mark the correct answer (bare \`correct\` means the same); choice questions only, the other types use \`expected\`
   - If you see \`<Option>\` or \`<quiz-option>\`, convert to \`<answer>\`
   - Do NOT use \`:::quiz\` syntax — it is not implemented
+
+**Locks:** \`<lock requires="a, page-slug/b" hint="…">…</lock>\` hides content until puzzles a, b are solved; \`<lock page requires="…" />\` locks the whole page. Puzzles = ids of \`<key id="x" answer="A | B" />\` code words, correct \`<question>\`s, passed python checks, correct SQL (\`solution=\`), Kara levels. Soft (content in page source).
 
 **Step-by-step:** \`<question-steps completed="keep|hide">\` around normal \`<question>\`s (each with an id) shows the next question only once the current one is done (correct in check mode; attempts default to unlimited inside). Text before a question belongs to its step; text after the last appears when all are done. Progress comes from saved answers. Not gated on assignment/exam pages (all shown).
 

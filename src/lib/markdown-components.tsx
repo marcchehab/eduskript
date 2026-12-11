@@ -73,6 +73,7 @@ import { QuestionGizmo, type SourceRewrite } from '@/components/markdown/questio
 import { ClozeGap } from '@/components/markdown/cloze-gap'
 import { TableGizmo, EditableCell } from '@/components/markdown/table-gizmo'
 import { QuestionSteps } from '@/components/markdown/question-steps'
+import { Lock, KeyInput } from '@/components/markdown/lock'
 import { parseKaraLevel, karaAssetNames, karaSpeakers } from '@/lib/kara/world'
 import { EvidenceBoard } from '@/components/markdown/evidence-board'
 import type { KaraPageClue } from '@/lib/kara/world'
@@ -293,6 +294,7 @@ interface CreateMarkdownComponentsOptions {
   skriptId?: string  // For Python global imports (shared across editors in a skript)
   pageNav?: { prev: PageNavLink | null; next: PageNavLink | null }  // <page-nav> neighbours (server renderer only)
   karaClues?: KaraPageClue[]  // <evidence-board>: clue definitions of the page's Kara levels (pageKaraClues)
+  lockPageIds?: Record<string, string>  // <lock requires="slug/id">: page slug → id in this skript (server renderer only)
   onImageWidthChange?: (srcForMatching: string, newMarkdown: string, line?: number) => void  // Stable callback for image resize; line = data-source-line-start, picks the right one of several same-src images
   organizationSlug?: string  // For organization pages (OurTeachers component)
   onExcalidrawEdit?: (filename: string, fileId: string) => void  // Callback to edit Excalidraw drawings
@@ -334,7 +336,7 @@ export function createMarkdownComponents(
   files: SkriptFilesData,
   options?: CreateMarkdownComponentsOptions
 ): Record<string, ComponentType<any>> {
-  const { pageId, ownerPageSlug, skriptId, onImageWidthChange, organizationSlug, onExcalidrawEdit, onSpacerChange, onMuxVideoChange, onYoutubeStartTimeChange, onYoutubeLayoutChange, onTagAttributeChange, onMoleculeChange, aiFeedbackSolution, onSourceRewrite, getSource, optimizeImages, isExam, pageNav, karaClues, pageLanguage, tikzRender } = options ?? {}
+  const { pageId, ownerPageSlug, skriptId, onImageWidthChange, organizationSlug, onExcalidrawEdit, onSpacerChange, onMuxVideoChange, onYoutubeStartTimeChange, onYoutubeLayoutChange, onTagAttributeChange, onMoleculeChange, aiFeedbackSolution, onSourceRewrite, getSource, optimizeImages, isExam, pageNav, karaClues, lockPageIds, pageLanguage, tikzRender } = options ?? {}
 
   // Shared by <assess> and its alias <ai-feedback>.
   const renderAssess = (props: Record<string, unknown>, ai: boolean) => {
@@ -1157,6 +1159,31 @@ export function createMarkdownComponents(
     // <question-steps completed="keep|hide">: one question at a time. Editor flag:
     // onSourceRewrite is only passed by an editable preview.
     'question-steps': (props: Record<string, unknown>) => <QuestionSteps {...props} editor={!!onSourceRewrite} />,
+    // <lock requires="a, slug/b" hint page> + <key id answer>: escape-room
+    // unlocks (lock.tsx, logic in src/lib/locks.ts).
+    'lock': (props: { children?: ReactNode; requires?: string; hint?: string; page?: string }) => (
+      <Lock
+        requires={props.requires}
+        hint={props.hint}
+        page={props.page}
+        pageId={pageId}
+        skriptId={skriptId}
+        pageIds={lockPageIds}
+        editor={!!onSourceRewrite}
+      >
+        {props.children}
+      </Lock>
+    ),
+    'key': (props: { id?: string; answer?: string; placeholder?: string; label?: string }) => (
+      <KeyInput
+        id={props.id}
+        answer={props.answer}
+        placeholder={props.placeholder}
+        label={props.label}
+        pageId={pageId}
+        editor={!!onSourceRewrite}
+      />
+    ),
     // <stickme> pins any wrapped content to the margin (general-purpose).
     // An optional id gives the resize width its own persistence slot. `width`
     // sets the pinned default width ("800px", "800", "50%"); a user's dragged

@@ -78,4 +78,6 @@ export interface PythonCheckData {
   earnedPoints: number
   lastResults: PythonCheckResult[]
   lastCheckedAt: number
+  /** All stages passed (single-stage: all tests). Read by <lock> (src/lib/locks.ts). Absent before 2026-12. */
+  solved?: boolean
 }

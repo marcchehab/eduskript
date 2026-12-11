@@ -7,7 +7,7 @@ import { getSkriptFiles } from '@/lib/skript-files.server'
 import { renderTikzForSkript } from '@/lib/tikz/skript.server'
 import { extractStableLinkIds } from '@/lib/page-stable-link'
 import { resolveStableLinks } from '@/lib/page-stable-link.server'
-import { getPageNeighbours } from '@/lib/page-nav.server'
+import { getPageNeighbours, getSkriptPageIds } from '@/lib/page-nav.server'
 import { EagerImageLoader } from './eager-image-loader'
 import { FootnotePreview } from './footnote-preview'
 import { MarkdownErrorBoundary } from './markdown-error-boundary'
@@ -56,7 +56,9 @@ export async function ServerMarkdownRenderer({ content: rawContent, skriptId, pa
   const pageNav = skriptId && pageId && /<page-nav\b/.test(content) ? await getPageNeighbours(skriptId, pageId) : undefined
   // <evidence-board> shows the clue definitions of this page's levels.
   const karaClues = /<evidence-board\b/.test(content) ? pageKaraClues(content) : undefined
-  const components = createMarkdownComponents(files, { pageId, ownerPageSlug, skriptId, organizationSlug, optimizeImages: true, isExam, pageNav, karaClues, pageLanguage, tikzRender: (source) => renderTikzForSkript(source, files) })
+  // <lock requires="slug/id">: ids of the pages named by slug.
+  const lockPageIds = skriptId && /<lock\b[^>]*requires="[^"]*\//.test(content) ? await getSkriptPageIds(skriptId) : undefined
+  const components = createMarkdownComponents(files, { pageId, ownerPageSlug, skriptId, organizationSlug, optimizeImages: true, isExam, pageNav, karaClues, lockPageIds, pageLanguage, tikzRender: (source) => renderTikzForSkript(source, files) })
 
   // 3. Pre-resolve `/p/{id}` stable links to canonical URLs in one batched
   //    DB query so public HTML ships with real hrefs. Done here (server) so

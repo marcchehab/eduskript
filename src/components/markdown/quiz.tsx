@@ -668,7 +668,10 @@ function QuestionInner({
 
     return {
       isSubmitted: submitted,
-      ...(checkMode ? { attempts: attemptsUsed, checked } : {}),
+      ...(checkMode ? { attempts: attemptsUsed, checked, solved: checked && currentCorrect !== false } : {}),
+      // <lock> reads `solved` (src/lib/locks.ts). Instant feedback: the saved
+      // answer is the result. Check mode sets it on Check (handleCheck).
+      ...(mode === 'instant' && submitted ? { solved: currentCorrect !== false } : {}),
       ...(type === 'single' || type === 'multiple' ? { selected } : {}),
       ...choiceFields,
       ...textFields,
@@ -870,7 +873,7 @@ function QuestionInner({
     setChecked(final)
     setLastCheckedSig(answerSig)
     if (!isSubmitted) setIsSubmitted(true)
-    const data: QuizData = { ...buildQuizData(true), attempts: used, checked: final }
+    const data: QuizData = { ...buildQuizData(true), attempts: used, checked: final, solved: final && currentCorrect !== false }
     lastSavedSigRef.current = JSON.stringify(data)
     void updateData(data, { immediate: true })
     if (final) reportForLeaderboard(data)

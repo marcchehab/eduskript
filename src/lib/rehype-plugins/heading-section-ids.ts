@@ -291,7 +291,11 @@ export function rehypeHeadingSectionIds() {
       // Existing strokes keep their stored anchor. No SKIP: figures, code
       // blocks etc. inside must still be visited, or their ids (and the
       // legacy counters) would change.
-      if (p?.type === 'root' && ROOT_BLOCK_KIND[node.tagName]) {
+      // A `<lock page>` holds the whole page (rehype-plugins/lock-page.ts):
+      // its children count as top level, so locking a page keeps the ids of
+      // strokes already drawn on it.
+      const topLevel = p?.type === 'root' || (p?.type === 'element' && p.tagName === 'lock' && p.properties?.page !== undefined)
+      if (topLevel && ROOT_BLOCK_KIND[node.tagName]) {
         node.properties['data-section-id'] = blockId(ROOT_BLOCK_KIND[node.tagName])
         return
       }

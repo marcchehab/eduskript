@@ -85,6 +85,8 @@ export interface PythonCheckData {
   earnedPoints: number
   lastResults: PythonCheckResult[]
   lastCheckedAt: number
+  /** All stages passed (single-stage: all tests). Read by <lock> (src/lib/locks.ts). Absent before 2026-12. */
+  solved?: boolean
   /** For staged checks: highest stage index the student has cleared so far.
    *  Absent/0 for single-stage (legacy) exercises. */
   currentStage?: number
@@ -144,6 +146,11 @@ export interface QuizData {
   // Absent on exam pages, in surveys, and in instant/none feedback modes.
   attempts?: number
   checked?: boolean
+  // Finished and right (check mode: Checked + correct; instant mode: answer
+  // saved and correct). A question without an answer key counts as solved once
+  // finished. Read by <lock> (src/lib/locks.ts). Absent in records saved before
+  // 2026-12, on exam pages and in surveys.
+  solved?: boolean
 }
 
 /**

@@ -3902,6 +3902,8 @@ export const CodeEditor = memo(function CodeEditor({
           lastResults: results,
           lastCheckedAt: Date.now(),
           currentStage: clearedStage,
+          // Every stage passed; read by <lock> (src/lib/locks.ts).
+          solved: allPassedNow && isLastStage,
         }, { immediate: true })
         const stageTag = isStaged ? `stage ${stageIndex + 1}/${stages.length} ` : ''
         void createCheckVersion(`${stageTag}check: ${passedTests}/${totalTests} (${earned}/${totalPoints} pts)`)

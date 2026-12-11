@@ -38,6 +38,7 @@ import { rehypeHeadingSectionIds } from './rehype-plugins/heading-section-ids'
 import { rehypeMarkdownChildren, rehypeCaptureRawRanges, rehypeMarkRawText } from './rehype-plugins/markdown-children'
 import { rehypeQuizFeedback } from './rehype-plugins/quiz-feedback'
 import { rehypeQuestionSteps } from './rehype-plugins/question-steps'
+import { rehypeLockPage } from './rehype-plugins/lock-page'
 import { rehypeClozeGaps } from './rehype-plugins/cloze-gaps'
 import { expandClozeGaps, separateClozeClose } from './cloze-question'
 import { rehypeAllowPluginAttrs } from './rehype-plugins/plugin-attrs'
@@ -111,6 +112,8 @@ export const sanitizeSchema = {
     'survey', // <Survey> region marker — wraps <Question>s for anonymous-submission flow
     'question-steps', // <question-steps completed="keep|hide">: one question at a time (question-steps.tsx)
     'question-step', // One step of a <question-steps>, inserted by rehypeQuestionSteps
+    'lock', // <lock requires="a, page/b" hint page>: hidden until the puzzles are solved (lock.tsx)
+    'key', // <key id answer="…">: code-word input, a puzzle for <lock> (lock.tsx)
     'mermaid-diagram',
     'function-plot', // ```plot fence; body rides in data-spec
     'tikz-figure', // ```tikz fence; body rides in data-source
@@ -247,6 +250,8 @@ export const sanitizeSchema = {
     'quiz-option': ['correct', 'is', 'feedback'],
     'question-steps': ['completed', 'dataMissingIds', 'data-missing-ids'],
     'question-step': ['dataTrailing', 'data-trailing'],
+    'lock': ['requires', 'hint', 'page'],
+    'key': ['id', 'answer', 'placeholder', 'label'],
     'answer': ['correct', 'is', 'feedback', 'from', 'match'],
     'yt': ['time', 'videoid', 'label'],
     'stickme': ['id', 'width'],
@@ -491,6 +496,7 @@ function normalizeQuestionSpacing(markdown: string): string {
 const CONTAINER_TAGS = [
   'flex', 'flex-item', 'tabs-container', 'tab-item',
   'fullwidth', 'stickme', 'left', 'center', 'right', 'question', 'kara-archive', 'solution', 'question-steps',
+  'lock',
 ]
 
 /**
@@ -637,6 +643,8 @@ export async function compileMarkdown(
     // Group <question-steps> children into one <question-step> per question
     // (before sanitize, which allowlists the inserted tag).
     .use(rehypeQuestionSteps)
+    // <lock page> → the whole page inside that lock (before sanitize).
+    .use(rehypeLockPage)
     // Cloze gap tokens → <cloze-gap> elements + data-cloze key on the question
     .use(rehypeClozeGaps)
     .use(rehypeAlignTags) // Rewrite <left>/<center>/<right> → <div class="es-align-*"> (before sanitize so it sees a plain div)
