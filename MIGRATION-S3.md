@@ -180,4 +180,10 @@ reverse (it maps base → base) and redeploy.
    go same-origin through Caddy `/_s3/*` → s3.gva2 (S3_UPLOAD_PROXY_PATH,
    browserUploadUrl in src/lib/s3.ts), no preflight at all. Tested with
    browser fetch on prod: 20/20, 50 MB in 2.9 s. Preflight bug reported to
-   Infomaniak support.
+   Infomaniak support (sent 2026-12-12, reply to INK-QSH-86247-359).
+10. Alternative found 2026-12-12: SigV4 in headers (Authorization,
+    x-amz-date, x-amz-content-sha256) on the tenant URL without query string:
+    preflight 30/30, Chrome uploads 20/20 direct to Ceph. Canonical path must
+    sign the colon as %3A, else 403 InvalidAccessKeyId. Header signatures are
+    accepted ~15 min. Not adopted: asked Infomaniak whether to rely on it;
+    the Caddy proxy stays until they answer.
