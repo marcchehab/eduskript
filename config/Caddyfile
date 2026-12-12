@@ -44,10 +44,28 @@
 	}
 }
 
+# /_s3/*: browser uploads with presigned URLs (S3_UPLOAD_PROXY_PATH, see
+# browserUploadUrl in src/lib/s3.ts). Same origin as the page, so no CORS
+# preflight: Ceph RGW answers preflights for presigned URLs unreliably (403
+# without CORS headers, 2026-12-12). The prefix is stripped and Host set to the
+# S3 endpoint, so the request matches the signature. Caddy streams the body
+# (no buffering); Origin is dropped since the request is signed anyway.
 (app) {
-	@internal path /api/internal/*
-	respond @internal 404
-	reverse_proxy 127.0.0.1:8080
+	handle_path /_s3/* {
+		reverse_proxy https://s3.gva2.infomaniak.cloud {
+			header_up Host s3.gva2.infomaniak.cloud
+			header_up -Origin
+			header_up -Cookie
+			header_up -X-Forwarded-For
+			header_up -X-Forwarded-Host
+			header_up -X-Forwarded-Proto
+		}
+	}
+	handle {
+		@internal path /api/internal/*
+		respond @internal 404
+		reverse_proxy 127.0.0.1:8080
+	}
 }
 
 (own_dns_cert) {

@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { publicBucketUrl, presignBucketName } from '@/lib/s3-public-url'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { publicBucketUrl } from '@/lib/s3-public-url'
 import { snapImageSrc, snapKeyFromUrl } from '@/lib/snap-url'
 
 describe('publicBucketUrl', () => {
@@ -10,16 +10,6 @@ describe('publicBucketUrl', () => {
   })
   it('joins the Ceph tenant form without a slash', () => {
     expect(publicBucketUrl('https://s3.gva2.infomaniak.cloud/abc123:', 'b')).toBe('https://s3.gva2.infomaniak.cloud/abc123:b')
-  })
-})
-
-describe('presignBucketName', () => {
-  it('uses the tenant form on Ceph', () => {
-    expect(presignBucketName('https://s3.gva2.infomaniak.cloud/abc123:', 'b')).toBe('abc123:b')
-  })
-  it('keeps the bucket name elsewhere', () => {
-    expect(presignBucketName('https://s3.fr-par.scw.cloud', 'b')).toBe('b')
-    expect(presignBucketName('https://s3.pub1.infomaniak.cloud/object/v1/AUTH_x', 'b')).toBe('b')
   })
 })
 
@@ -38,5 +28,24 @@ describe('snap URLs', () => {
   it('passes other URLs through', () => {
     expect(snapKeyFromUrl('data:image/png;base64,AAA')).toBeNull()
     expect(snapImageSrc('https://example.com/snaps/x.png')).toBe('https://example.com/snaps/x.png')
+  })
+})
+
+describe('browserUploadUrl', () => {
+  const signed = 'https://s3.gva2.infomaniak.cloud/eduskript-teacher-files/video-uploads/a.mp4?X-Amz-Signature=x'
+  async function load(env: Record<string, string>) {
+    vi.resetModules()
+    for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v)
+    return (await import('@/lib/s3')).browserUploadUrl
+  }
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('rewrites the endpoint to the same-origin proxy path', async () => {
+    const f = await load({ S3_ENDPOINT: 'https://s3.gva2.infomaniak.cloud', S3_UPLOAD_PROXY_PATH: '/_s3' })
+    expect(f(signed)).toBe('/_s3/eduskript-teacher-files/video-uploads/a.mp4?X-Amz-Signature=x')
+  })
+  it('leaves the URL alone without a proxy path', async () => {
+    const f = await load({ S3_ENDPOINT: 'https://s3.gva2.infomaniak.cloud', S3_UPLOAD_PROXY_PATH: '' })
+    expect(f(signed)).toBe(signed)
   })
 })

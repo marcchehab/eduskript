@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { validateFile, sanitizeFilename } from '@/lib/file-storage'
-import { generatePresignedUploadUrl, isTeacherS3Configured, getTeacherBucketName } from '@/lib/s3'
+import { browserUploadUrl, generatePresignedUploadUrl, isTeacherS3Configured, getTeacherBucketName } from '@/lib/s3'
 import { createHash, randomBytes } from 'crypto'
 
 // Maximum file size for direct S3 upload (500MB - can handle large videos/databases)
@@ -114,7 +114,7 @@ export async function POST(request: NextRequest) {
       .slice(0, 16)
 
     return NextResponse.json({
-      uploadUrl: url,
+      uploadUrl: browserUploadUrl(url),
       uploadToken,
       // Include signed data for verification on confirm
       uploadData: Buffer.from(dataString).toString('base64'),

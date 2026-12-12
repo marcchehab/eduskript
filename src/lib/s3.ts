@@ -31,7 +31,7 @@ import {
 } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { createHash } from 'crypto'
-import { publicBucketUrl, presignBucketName } from './s3-public-url'
+import { publicBucketUrl } from './s3-public-url'
 import { snapKeyFromUrl } from './snap-url'
 
 // Scaleway Object Storage configuration
@@ -212,8 +212,7 @@ export async function generatePresignedUploadUrl(
   contentLength?: number
 ): Promise<{ url: string; expiresAt: Date }> {
   const client = getS3Client()
-  // Tenant form on Ceph, so the browser's CORS preflight finds the bucket.
-  const targetBucket = presignBucketName(PUBLIC_BASE_URL, bucket || SCALEWAY_BUCKET || '')
+  const targetBucket = bucket || SCALEWAY_BUCKET
 
   const command = new PutObjectCommand({
     Bucket: targetBucket,
@@ -229,6 +228,24 @@ export async function generatePresignedUploadUrl(
   const expiresAt = new Date(Date.now() + expiresIn * 1000)
 
   return { url, expiresAt }
+}
+
+/**
+ * Presigned upload URL as handed to the browser. With S3_UPLOAD_PROXY_PATH set
+ * (production: "/_s3"), the endpoint is replaced by that same-origin path and
+ * Caddy (config/Caddyfile) streams the PUT to S3_ENDPOINT, so no CORS request
+ * is involved. Reason: Ceph RGW answers the browser's CORS preflight for a
+ * presigned URL unreliably (403 without CORS headers on some requests, seen
+ * 2026-12-12; MIGRATION-S3.md). The signature stays valid because Caddy sends
+ * the original Host header and path. Caddy does not buffer the body, the
+ * Next.js process never sees it. Without the env var the URL is unchanged
+ * (local dev, Scaleway). Only for browser uploads: the MCP tool hands its URL
+ * to curl and keeps the absolute form.
+ */
+export function browserUploadUrl(url: string): string {
+  const prefix = process.env.S3_UPLOAD_PROXY_PATH
+  if (!prefix || !url.startsWith(`${SCALEWAY_ENDPOINT}/`)) return url
+  return `${prefix.replace(/\/+$/, '')}${url.slice(SCALEWAY_ENDPOINT.length)}`
 }
 
 /**

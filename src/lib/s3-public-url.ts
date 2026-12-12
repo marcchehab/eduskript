@@ -13,17 +13,3 @@ export function publicBucketUrl(base: string, bucket: string): string {
   return b.endsWith(':') ? `${b}${bucket}` : `${b}/${bucket}`
 }
 
-/**
- * Bucket name to sign browser-facing presigned URLs with. On Ceph (base ends
- * in ":") that is `<tenant_id>:<bucket>`: RGW resolves an anonymous CORS
- * preflight (OPTIONS) only under the tenant form; on the plain path-style URL
- * it answers 403 without CORS headers, so the browser blocks the PUT (seen
- * 2026-12-12 with video uploads). Signed requests work in both forms and
- * address the same bucket. Elsewhere the bucket name is returned unchanged.
- */
-export function presignBucketName(base: string, bucket: string): string {
-  const b = base.replace(/\/+$/, '')
-  if (!b.endsWith(':')) return bucket
-  const tenant = b.slice(b.lastIndexOf('/') + 1, -1)
-  return tenant ? `${tenant}:${bucket}` : bucket
-}

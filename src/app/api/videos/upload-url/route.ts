@@ -4,7 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { isPaidUser, paidOnlyResponse } from '@/lib/billing'
 import { invalidateSkriptFiles } from '@/lib/skript-files.server'
-import { generatePresignedUploadUrl, getTeacherBucketName, isTeacherS3Configured } from '@/lib/s3'
+import { browserUploadUrl, generatePresignedUploadUrl, getTeacherBucketName, isTeacherS3Configured } from '@/lib/s3'
 import { newUploadKey } from '@/lib/video-jobs.server'
 import { videoSizeProblem } from '@/lib/video-limits'
 
@@ -105,7 +105,7 @@ export async function POST(request: NextRequest) {
     invalidateSkriptFiles(skriptId)
 
     return NextResponse.json({
-      uploadUrl,
+      uploadUrl: browserUploadUrl(uploadUrl),
       videoId: video.id,
       // The presigned URL signs Content-Type; the PUT must send exactly this.
       uploadHeaders: { 'Content-Type': contentType },

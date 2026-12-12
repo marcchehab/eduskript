@@ -110,6 +110,9 @@ env:
     # Ceph public form `<base><bucket>` (trailing colon, tenant id = Keystone
     # project id), joined by src/lib/s3-public-url.ts.
     S3_PUBLIC_BASE_URL: "https://s3.gva2.infomaniak.cloud/0545793e6966429094ae4a572cd0e156:"
+    # Browser uploads go same-origin through Caddy (config/Caddyfile, /_s3/*):
+    # Ceph answers CORS preflights for presigned URLs unreliably. src/lib/s3.ts browserUploadUrl.
+    S3_UPLOAD_PROXY_PATH: /_s3
     SCW_TEACHER_BUCKET: eduskript-teacher-files
     # Private (no bucket policy): snaps, served via /api/snaps/image with access check.
     SCW_USER_BUCKET: eduskript-user-data
