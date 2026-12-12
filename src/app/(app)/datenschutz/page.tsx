@@ -25,13 +25,14 @@ export const metadata: Metadata = {
  * Re-check them before changing this section.
  */
 
-// Sources (checked 2026-10-12): config/deploy.yml (app + Postgres on one
-// Infomaniak VPS, Switzerland; videos encoded by the `encoder` role on the same
-// VPS into bucket eduskript-teacher-files, subtitles via Infomaniak AI Whisper; files in Infomaniak Public Cloud object storage
-// (S3_ENDPOINT in config/deploy.yml); backups via pgBackRest to Infomaniak object storage in
-// Winterthur (PGBACKREST_REPO2_* in config/deploy.yml, retention in
+// Sources (checked 2026-12-12): config/deploy.yml (app + Postgres on one
+// Infomaniak VPS, Geneva; videos encoded by the `encoder` role on the same
+// VPS into bucket eduskript-teacher-files, subtitles via Infomaniak AI Whisper; files in Infomaniak Ceph object storage
+// gva2 = Geneva DC4, the VPS's building per Infomaniak support 2026-12-08
+// (S3_ENDPOINT in config/deploy.yml); backups via pgBackRest to Infomaniak object storage
+// gva1 = Geneva DC3, a different building (PGBACKREST_REPO2_* in config/deploy.yml, retention in
 // config/db/pgbackrest.conf; repo1 on the VPS itself, unencrypted, ~14 days);
-// file backups via rclone crypt to Winterthur, deleted files kept 30 days
+// file backups via rclone crypt to gva1, deleted files kept 30 days
 // (scripts/ops/files-backup.sh)), src/lib/s3.ts, OpenRouter provider list
 // (retention/training flags), Infomaniak LLM API terms art. 6 (no storage, no
 // training; copy in pr-audit/vertraege). AI providers must match DEFAULTS /
@@ -54,6 +55,7 @@ const CHANGELOG: { date: string; change: string }[] = [
   { date: 'November 2026', change: 'Anmeldung per E-Mail-Code und Klasseneinladungen per E-Mail ergänzt. Dafür gehen E-Mails auch an Schülerinnen und Schüler (SMTP über Infomaniak); ihre Adresse wird weiterhin nicht gespeichert, nur das Pseudonym.' },
   { date: 'November 2026', change: 'Klassen mit Nickname-Anmeldung ergänzt: Schülerinnen und Schüler treten mit selbst gewähltem Spitznamen und Passwort bei, ohne E-Mail-Adresse. Das Konto wird mit der Klasse gelöscht.' },
   { date: 'Oktober 2026', change: 'Brevo entfernt. E-Mails an Lehrpersonen gehen per SMTP über Infomaniak in der Schweiz, ohne Öffnungs- oder Klick-Tracking. Produkt-Updates für neue Lehrpersonen nur mit Einwilligung; bestehende können sich jederzeit abmelden. Besucherinnen und Besucher ohne Konto können Produkt-Updates mit ihrer E-Mail-Adresse abonnieren (mit Bestätigung per Mail).' },
+  { date: 'Dezember 2026', change: 'Dateispeicher und Sicherungen auf den neuen Object Storage von Infomaniak umgezogen. Die verschlüsselten Sicherungen liegen neu in einem zweiten Rechenzentrum in Genf statt in Winterthur, weiterhin in einem anderen Gebäude als der Server.' },
 ]
 
 const h2 = 'text-xl font-semibold mt-6 mb-2'
@@ -315,7 +317,7 @@ export default function DatenschutzPage() {
               Schweiz (Infomaniak). Neben einer kurzfristigen
               Datenbank-Sicherung auf dem Server selbst sichern wir Datenbank
               und Dateien verschlüsselt in einem anderen Rechenzentrum
-              (Winterthur) als dem des Servers (Genf). Auch E-Mails an
+              (einem zweiten Gebäude in Genf) als dem des Servers. Auch E-Mails an
               Lehrpersonen versenden wir über Infomaniak in der Schweiz, ohne
               Öffnungs- oder Klick-Tracking.
               Daten von Schülerinnen und Schülern verlassen die Schweiz nicht.
@@ -414,9 +416,9 @@ export default function DatenschutzPage() {
                 Gelöschte Daten bleiben noch eine Zeit lang in den Sicherungen
                 und verschwinden dann auch dort: in der Datenbank-Sicherung auf
                 dem Server nach rund 14 Tagen, in den verschlüsselten
-                Datenbank-Sicherungen in Winterthur nach höchstens 6 Monaten.
+                Datenbank-Sicherungen im zweiten Rechenzentrum nach höchstens 6 Monaten.
                 Dateien (hochgeladene Dateien, Bilder, Videos) sichern wir jede
-                Nacht verschlüsselt in Winterthur; gelöschte Dateien bleiben
+                Nacht verschlüsselt im zweiten Rechenzentrum; gelöschte Dateien bleiben
                 dort höchstens 30 Tage.
               </li>
               <li>

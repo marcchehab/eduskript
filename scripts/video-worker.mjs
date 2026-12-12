@@ -109,10 +109,13 @@ async function s3Setup() {
       secretAccessKey: process.env.S3_SECRET_KEY || process.env.SCW_SECRET_KEY,
     },
   })
-  const publicBase = process.env.S3_PUBLIC_BASE_URL || endpoint
+  // Copy of publicBucketUrl() in src/lib/s3-public-url.ts: a base ending in
+  // ":" is Infomaniak Ceph's `<tenant_id>:<bucket>` form, joined without "/".
+  const publicBase = (process.env.S3_PUBLIC_BASE_URL || endpoint).replace(/\/+$/, '')
+  const bucketUrl = publicBase.endsWith(':') ? `${publicBase}${bucket}` : `${publicBase}/${bucket}`
   return {
     bucket,
-    publicUrl: key => `${publicBase}/${bucket}/${key}`,
+    publicUrl: key => `${bucketUrl}/${key}`,
     async size(key) {
       const head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }))
       return Number(head.ContentLength ?? 0)

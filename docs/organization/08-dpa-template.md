@@ -169,8 +169,8 @@ No sensitive personal data within the meaning of Art. 5 lit. c FADP is intended.
 - Pseudonymisation of students at sign-in; no storage of student email addresses
 - Roles and permissions: teachers see only their own classes; students only released content; data of different schools and teachers is logically separated
 - Access to production systems only by the operator: server via SSH key, admin accounts (hosting, DNS, code) with two-factor authentication
-- Database: backup on the server itself (about 14 days, not additionally encrypted) and daily encrypted backup in a second data centre (Winterthur), kept for at most 6 months
-- Files: nightly encrypted backup in Winterthur; deleted or replaced files stay there for at most 30 days
+- Database: backup on the server itself (about 14 days, not additionally encrypted) and daily encrypted backup in a second data centre (Geneva, different building from the server), kept for at most 6 months
+- Files: nightly encrypted backup in the second data centre; deleted or replaced files stay there for at most 30 days
 - No third-party analytics, no tracking, no advertising
 - Source code publicly available (open source, AGPL v3) – security review by third parties possible
 - Rate limiting against abuse

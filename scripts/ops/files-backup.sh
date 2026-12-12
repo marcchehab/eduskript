@@ -9,8 +9,13 @@
 #                                (restore, inspection; see RESTORE.md)
 #
 # Remotes (configured via RCLONE_CONFIG_* env, no rclone.conf):
-#   src:         dc3-a S3 API, the app's EC2 key (S3_* in /etc/eduskript/app.env)
-#   dst:         dc4-a S3 API, same key
+#   src:         the app's storage: FILES_BACKUP_SRC_ENDPOINT (default dc3-a,
+#                https://s3.pub1.infomaniak.cloud), the app's key (S3_* in
+#                /etc/eduskript/app.env)
+#   dst:         FILES_BACKUP_DST_ENDPOINT (default dc4-a), the app's key unless
+#                FILES_BACKUP_DST_ACCESS_KEY/_SECRET_KEY are set in
+#                /etc/eduskript/files-backup.env (needed once the app moved to
+#                Ceph, whose keys differ from the Swift EC2 key; MIGRATION-S3.md)
 #   filesbackup: rclone crypt over dst:eduskript-files-backup (file contents and
 #                names encrypted; password FILES_BACKUP_CRYPT_PASS in
 #                /etc/eduskript/files-backup.env — without it the backup is
@@ -40,15 +45,18 @@ envval() { sed -n "s/^$2=//p" "$1" | tail -1; }
 KEY=$(envval /etc/eduskript/app.env S3_ACCESS_KEY)
 SECRET=$(envval /etc/eduskript/app.env S3_SECRET_KEY)
 CRYPT_PASS=$(envval /etc/eduskript/files-backup.env FILES_BACKUP_CRYPT_PASS)
+DST_KEY=$(envval /etc/eduskript/files-backup.env FILES_BACKUP_DST_ACCESS_KEY)
+DST_SECRET=$(envval /etc/eduskript/files-backup.env FILES_BACKUP_DST_SECRET_KEY)
 [ -n "$KEY" ] && [ -n "$SECRET" ] && [ -n "$CRYPT_PASS" ] || { echo "missing S3 key or FILES_BACKUP_CRYPT_PASS" >&2; exit 1; }
 
-for r in SRC:pub1 DST:pub2; do
-  n=${r%%:*}; h=${r#*:}
-  export RCLONE_CONFIG_${n}_TYPE=s3 RCLONE_CONFIG_${n}_PROVIDER=Other \
-    RCLONE_CONFIG_${n}_ENDPOINT=https://s3.$h.infomaniak.cloud RCLONE_CONFIG_${n}_REGION=us-east-1 \
-    RCLONE_CONFIG_${n}_FORCE_PATH_STYLE=true RCLONE_CONFIG_${n}_NO_CHECK_BUCKET=true \
-    RCLONE_CONFIG_${n}_ACCESS_KEY_ID="$KEY" RCLONE_CONFIG_${n}_SECRET_ACCESS_KEY="$SECRET"
-done
+configure_remote() { # name endpoint key secret
+  export RCLONE_CONFIG_$1_TYPE=s3 RCLONE_CONFIG_$1_PROVIDER=Other \
+    RCLONE_CONFIG_$1_ENDPOINT="$2" RCLONE_CONFIG_$1_REGION=us-east-1 \
+    RCLONE_CONFIG_$1_FORCE_PATH_STYLE=true RCLONE_CONFIG_$1_NO_CHECK_BUCKET=true \
+    RCLONE_CONFIG_$1_ACCESS_KEY_ID="$3" RCLONE_CONFIG_$1_SECRET_ACCESS_KEY="$4"
+}
+configure_remote SRC "${FILES_BACKUP_SRC_ENDPOINT:-https://s3.pub1.infomaniak.cloud}" "$KEY" "$SECRET"
+configure_remote DST "${FILES_BACKUP_DST_ENDPOINT:-https://s3.pub2.infomaniak.cloud}" "${DST_KEY:-$KEY}" "${DST_SECRET:-$SECRET}"
 export RCLONE_CONFIG_FILESBACKUP_TYPE=crypt \
   RCLONE_CONFIG_FILESBACKUP_REMOTE="dst:$DEST_CONTAINER" \
   RCLONE_CONFIG_FILESBACKUP_FILENAME_ENCRYPTION=standard \

@@ -1,20 +1,23 @@
 /**
- * S3-compatible object storage client (Infomaniak Public Cloud in production
- * since 2026-10-05, Scaleway before; local dev still uses Scaleway -dev buckets).
+ * S3-compatible object storage client. Production: Infomaniak Ceph Object
+ * Storage (s3.gva2) since 2026-12-12; Infomaniak's S3 layer over OpenStack
+ * Swift (s3.pub1) 2026-10-05..2026-12-12; Scaleway before. Local dev still
+ * uses Scaleway -dev buckets. See MIGRATION-S3.md.
  *
  * Used for storing user-generated content like snaps (screenshots)
  * that would be too large/expensive to store in PostgreSQL.
  *
- * Infomaniak's object storage is OpenStack Swift with an S3 API, which differs
- * from Scaleway/AWS in ways this file has to accommodate:
- *  - no virtual-hosted buckets → S3_FORCE_PATH_STYLE=true
- *  - per-object `ACL: public-read` is ignored; the teacher bucket is made
- *    public at container level (Swift `X-Container-Read: .r:*`) and public
- *    objects are served from the Swift URL → S3_PUBLIC_BASE_URL
- *  - DeleteObjects requires Content-MD5 (the SDK sends a CRC32 checksum
- *    instead) → middleware in getS3Client()
- *  - bucket CORS is set via Swift metadata, not PutBucketCors
- * Verified with a throwaway bucket on 2026-10-05; see scripts/ops/README.md.
+ * Provider specifics on Ceph:
+ *  - path style only → S3_FORCE_PATH_STYLE=true
+ *  - public objects are served under `<tenant_id>:<bucket>` (tenant id = the
+ *    Keystone project id), so S3_PUBLIC_BASE_URL ends in ":" and is joined by
+ *    src/lib/s3-public-url.ts; anonymous reads on the plain path-style URL 404
+ *  - the teacher bucket is public via a bucket policy; per-object
+ *    `ACL: public-read` is not relied on
+ *  - CORS via PutBucketCors
+ * Verified with scripts/ops/s3-compat-test.mjs on 2026-12-03. The Content-MD5
+ * middleware in getS3Client() was needed for Swift's DeleteObjects; Ceph
+ * accepts requests without it, and it is harmless there.
  */
 
 import {
@@ -28,6 +31,8 @@ import {
 } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { createHash } from 'crypto'
+import { publicBucketUrl } from './s3-public-url'
+import { snapKeyFromUrl } from './snap-url'
 
 // Scaleway Object Storage configuration
 // Supports both SCW_* (Scaleway CLI convention) and SCALEWAY_* naming
@@ -41,8 +46,9 @@ import { createHash } from 'crypto'
 const SCALEWAY_REGION = process.env.S3_REGION || process.env.SCALEWAY_REGION || process.env.SCW_REGION || 'fr-par'
 const SCALEWAY_ENDPOINT = process.env.S3_ENDPOINT || process.env.SCALEWAY_ENDPOINT || `https://s3.${SCALEWAY_REGION}.scw.cloud`
 const FORCE_PATH_STYLE = process.env.S3_FORCE_PATH_STYLE === 'true'
-// Base for public (unsigned) object URLs: `${base}/${bucket}/${key}`. Same as
-// the endpoint on Scaleway; the Swift URL (…/object/v1/AUTH_<project>) on Infomaniak.
+// Base for public (unsigned) object URLs, joined with publicBucketUrl(). Same
+// as the endpoint on Scaleway; the Swift URL (…/object/v1/AUTH_<project>) or
+// the Ceph form (…/<tenant_id>:) on Infomaniak.
 const PUBLIC_BASE_URL = process.env.S3_PUBLIC_BASE_URL || SCALEWAY_ENDPOINT
 const SCALEWAY_BUCKET = process.env.SCALEWAY_BUCKET || process.env.SCW_USER_BUCKET
 const SCALEWAY_IMPORT_BUCKET = process.env.SCW_IMPORT_BUCKET
@@ -166,16 +172,13 @@ export async function uploadSnapImage(
 export async function deleteSnapImage(imageUrl: string): Promise<void> {
   const client = getS3Client()
 
-  // Extract key from URL
-  const urlPattern = new RegExp(`${SCALEWAY_ENDPOINT}/${SCALEWAY_BUCKET}/(.+)$`)
-  const match = imageUrl.match(urlPattern)
-
-  if (!match) {
+  // Key from any stored snap URL form, not just the current endpoint's: rows
+  // written before a storage move keep the old host (see src/lib/snap-url.ts).
+  const key = snapKeyFromUrl(imageUrl)
+  if (!key) {
     console.warn('Could not extract S3 key from URL:', imageUrl)
     return
   }
-
-  const key = match[1]
 
   await client.send(new DeleteObjectCommand({
     Bucket: SCALEWAY_BUCKET,
@@ -422,7 +425,7 @@ export async function deleteTeacherFile(key: string): Promise<void> {
  * @returns Public URL
  */
 export function getTeacherFileUrl(key: string): string {
-  return `${PUBLIC_BASE_URL}/${SCALEWAY_TEACHER_BUCKET}/${key}`
+  return `${publicBucketUrl(PUBLIC_BASE_URL, SCALEWAY_TEACHER_BUCKET || '')}/${key}`
 }
 
 /**

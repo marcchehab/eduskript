@@ -118,10 +118,16 @@ const nextConfig: NextConfig = {
         pathname: '/eduskript-teacher-files/**',
       },
       {
-        // Infomaniak Swift public URLs (production storage since 2026-10-05)
+        // Infomaniak Swift public URLs (production storage 2026-10-05..2026-12-12)
         protocol: 'https',
         hostname: 's3.pub1.infomaniak.cloud',
         pathname: '/object/v1/**',
+      },
+      {
+        // Infomaniak Ceph public URLs (`/<tenant_id>:<bucket>/…`, since 2026-12-12)
+        protocol: 'https',
+        hostname: 's3.gva2.infomaniak.cloud',
+        pathname: '/**',
       },
       {
         protocol: 'https',

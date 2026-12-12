@@ -14,8 +14,8 @@ Eduskript wird unter dem **Schweizer Bundesgesetz über den Datenschutz (revDSG)
 
 Anwendung, Datenbank und hochgeladene Dateien liegen bei Infomaniak in der Schweiz (Schweizer Unternehmen, nicht dem US CLOUD Act unterstellt). Sicherungen liegen ebenfalls bei Infomaniak:
 
-- Datenbank: eine kurzfristige Sicherung auf dem Server selbst (rund 14 Tage, nicht zusätzlich verschlüsselt) und eine mit AES-256 verschlüsselte Sicherung in einem anderen Rechenzentrum (Winterthur) als der Server (Genf), höchstens 6 Monate aufbewahrt.
-- Dateien (hochgeladene Dateien, Bilder, Videos): jede Nacht verschlüsselt nach Winterthur gesichert. Gelöschte oder ersetzte Dateien bleiben dort höchstens 30 Tage und sind danach endgültig gelöscht.
+- Datenbank: eine kurzfristige Sicherung auf dem Server selbst (rund 14 Tage, nicht zusätzlich verschlüsselt) und eine mit AES-256 verschlüsselte Sicherung in einem anderen Rechenzentrum (einem zweiten Gebäude in Genf) als der Server, höchstens 6 Monate aufbewahrt.
+- Dateien (hochgeladene Dateien, Bilder, Videos): jede Nacht verschlüsselt im zweiten Rechenzentrum gesichert. Gelöschte oder ersetzte Dateien bleiben dort höchstens 30 Tage und sind danach endgültig gelöscht.
 
 ## Wo Daten gespeichert werden
 

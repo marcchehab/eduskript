@@ -83,7 +83,7 @@ builder:
   args:
     NEXTAUTH_URL: https://eduskript.org
     NEXT_PUBLIC_CUSTOM_DOMAIN_TARGET: sites.eduskript.org
-    NEXT_PUBLIC_KARA_TILESET_URL: https://s3.pub1.infomaniak.cloud/object/v1/AUTH_0545793e6966429094ae4a572cd0e156/eduskript-teacher-files/kara/scifi-v1
+    NEXT_PUBLIC_KARA_TILESET_URL: https://s3.gva2.infomaniak.cloud/0545793e6966429094ae4a572cd0e156:eduskript-teacher-files/kara/scifi-v1
     NEXT_PUBLIC_GIT_COMMIT_SHA: <%= ENV["GIT_SHA"].to_s.to_json %>
     NEXT_PUBLIC_GIT_COMMIT_MESSAGE: <%= ENV["GIT_MESSAGE"].to_s.to_json %>
     NEXT_PUBLIC_BUILD_TIME: <%= ENV["BUILD_TIME"].to_s.to_json %>
@@ -100,15 +100,18 @@ env:
     BUILTIN_PLUGIN_OWNER: informatikgarten
     EMAIL_FROM_NAME: Eduskript Verification
     WARM_ON_BOOT: "0"
-    # Object storage: Infomaniak Public Cloud (Swift + S3 API), see src/lib/s3.ts.
-    S3_ENDPOINT: https://s3.pub1.infomaniak.cloud
+    # Object storage: Infomaniak Ceph Object Storage, region gva2 (Geneva DC4,
+    # same building as the VPS) since 2026-12-12, see src/lib/s3.ts and MIGRATION-S3.md.
+    S3_ENDPOINT: https://s3.gva2.infomaniak.cloud
     # AI Services product (src/lib/ai/provider.ts); not a secret.
     INFOMANIAK_AI_PRODUCT_ID: "112184"
     S3_REGION: us-east-1
     S3_FORCE_PATH_STYLE: "true"
-    S3_PUBLIC_BASE_URL: https://s3.pub1.infomaniak.cloud/object/v1/AUTH_0545793e6966429094ae4a572cd0e156
+    # Ceph public form `<base><bucket>` (trailing colon, tenant id = Keystone
+    # project id), joined by src/lib/s3-public-url.ts.
+    S3_PUBLIC_BASE_URL: "https://s3.gva2.infomaniak.cloud/0545793e6966429094ae4a572cd0e156:"
     SCW_TEACHER_BUCKET: eduskript-teacher-files
-    # Private (no X-Container-Read): snaps, served via /api/snaps/image with access check.
+    # Private (no bucket policy): snaps, served via /api/snaps/image with access check.
     SCW_USER_BUCKET: eduskript-user-data
     SCW_IMPORT_BUCKET: eduskript-imports
     # Anonymous script import (src/lib/script-import/limits.ts). A school is

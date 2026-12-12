@@ -12,8 +12,9 @@
  *   provider "mux" (legacy, all migrated to "self" in Oct 2026, see MIGRATION-VIDEO.md):
  *     not playable — returns null, the player shows "unavailable".
  *
- * Every URL for a ready "self" row points at our S3 (s3.pub1.infomaniak.cloud,
- * CH): student browsers only talk to CH hosts.
+ * Every URL for a ready "self" row points at our S3 (Infomaniak, CH; host
+ * s3.pub1 until the Ceph move in MIGRATION-S3.md, then s3.gva2, URLs rewritten
+ * by scripts/migrate-s3-urls.mjs): student browsers only talk to CH hosts.
  */
 
 export interface VideoCaption {

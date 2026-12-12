@@ -10,8 +10,8 @@ Eduskript is operated under the **Swiss Federal Act on Data Protection (revFADP 
 
 Application, database and uploaded files are at Infomaniak in Switzerland (a Swiss company, not subject to the US CLOUD Act). Backups are also at Infomaniak:
 
-- Database: a short-term backup on the server itself (about 14 days, not additionally encrypted) and an AES-256-encrypted backup in a different data centre (Winterthur) from the server (Geneva), kept for at most 6 months.
-- Files (uploaded files, images, videos): backed up encrypted to Winterthur every night. Deleted or replaced files stay there for at most 30 days and are then gone for good.
+- Database: a short-term backup on the server itself (about 14 days, not additionally encrypted) and an AES-256-encrypted backup in a different data centre (a second building in Geneva) from the server, kept for at most 6 months.
+- Files (uploaded files, images, videos): backed up encrypted to the second data centre every night. Deleted or replaced files stay there for at most 30 days and are then gone for good.
 
 > For school leadership and IT there is a [one-page overview](07-for-school-leadership-and-it.md) and a [data processing agreement template](08-dpa-template.md).
 

@@ -166,8 +166,8 @@ Keine besonders schützenswerten Personendaten im Sinne von Art. 5 lit. c DSG vo
 - Pseudonymisierung der Schülerinnen und Schüler bei der Anmeldung; keine Speicherung von Schüler-E-Mails
 - Rollen- und Berechtigungskonzept: Lehrpersonen sehen nur eigene Klassen; Schüler nur freigegebene Inhalte; Daten verschiedener Schulen und Lehrpersonen sind logisch getrennt
 - Zugriff auf Produktivsysteme nur durch Betreiber: Server per SSH-Schlüssel, Verwaltungskonten (Hosting, DNS, Code) mit Zwei-Faktor-Authentifizierung
-- Datenbank: Sicherung auf dem Server selbst (rund 14 Tage, nicht zusätzlich verschlüsselt) und tägliche verschlüsselte Sicherung in einem zweiten Rechenzentrum (Winterthur), höchstens 6 Monate aufbewahrt
-- Dateien: nächtliche verschlüsselte Sicherung in Winterthur; gelöschte oder ersetzte Dateien bleiben dort höchstens 30 Tage
+- Datenbank: Sicherung auf dem Server selbst (rund 14 Tage, nicht zusätzlich verschlüsselt) und tägliche verschlüsselte Sicherung in einem zweiten Rechenzentrum (Genf, anderes Gebäude als der Server), höchstens 6 Monate aufbewahrt
+- Dateien: nächtliche verschlüsselte Sicherung im zweiten Rechenzentrum; gelöschte oder ersetzte Dateien bleiben dort höchstens 30 Tage
 - Keine Drittanbieter-Analytics, kein Tracking, keine Werbung
 - Quellcode öffentlich einsehbar (open source, AGPL v3) – Sicherheitsprüfung durch Dritte möglich
 - Rate-Limiting gegen Missbrauch
