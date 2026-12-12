@@ -175,3 +175,9 @@ reverse (it maps base → base) and redeploy.
    uploads signed with the tenant bucket form). Server-side tests had missed
    it because they send no preflight; s3-compat-test.mjs preflighted the
    tenant URL only.
+9. The tenant form did not fix it either (Chrome: 17/20; preflights with the
+   presigned query string are mostly 403). Final fix 27e58e6b: browser uploads
+   go same-origin through Caddy `/_s3/*` → s3.gva2 (S3_UPLOAD_PROXY_PATH,
+   browserUploadUrl in src/lib/s3.ts), no preflight at all. Tested with
+   browser fetch on prod: 20/20, 50 MB in 2.9 s. Preflight bug reported to
+   Infomaniak support.
