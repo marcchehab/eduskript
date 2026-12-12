@@ -2,7 +2,7 @@
 
 import { useState, useRef, useCallback } from 'react'
 import { Upload, Loader2, CheckCircle2, AlertCircle } from 'lucide-react'
-import { requestVideoUpload, finishVideoUpload } from '@/lib/video-upload-client'
+import { requestVideoUpload, finishVideoUpload, abandonVideoUpload } from '@/lib/video-upload-client'
 import { checkVideoFile } from '@/lib/video-limits'
 import {
   Dialog,
@@ -103,6 +103,9 @@ export function VideoUploadModal({ open, onOpenChange, onUploadComplete, skriptI
     setError('')
     setState('preparing')
 
+    // Set once the row exists; cleared once the encode is queued. Any failure
+    // in between deletes the row again (abandonVideoUpload).
+    let pendingVideoId: string | null = null
     try {
       // Step 0: limits (≤1080p, ≤2 GB) — read locally, nothing uploaded yet.
       const problem = await checkVideoFile(file)
@@ -115,6 +118,8 @@ export function VideoUploadModal({ open, onOpenChange, onUploadComplete, skriptI
         file.type,
         file.size
       )
+
+      pendingVideoId = videoId
 
       // Step 2: Upload directly to S3 via PUT (XHR for progress events)
       setState('uploading')
@@ -157,6 +162,7 @@ export function VideoUploadModal({ open, onOpenChange, onUploadComplete, skriptI
       // Step 3: queue the encode.
       setState('preparing')
       await finishVideoUpload(videoId)
+      pendingVideoId = null
 
       // Close modal and notify parent. Encoding runs asynchronously; the
       // video browser shows the processing state and re-fetches the list while it is pending.
@@ -165,6 +171,7 @@ export function VideoUploadModal({ open, onOpenChange, onUploadComplete, skriptI
       onOpenChange(false)
       onUploadComplete?.(uploadedName)
     } catch (err) {
+      if (pendingVideoId) void abandonVideoUpload(pendingVideoId)
       if (err instanceof Error && err.message === 'Upload cancelled') {
         reset()
         return

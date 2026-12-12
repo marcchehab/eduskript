@@ -8,6 +8,10 @@
  *      The encoder (scripts/video-worker.mjs) writes progress/status into the
  *      row; the video browser re-fetches the list while it is pending.
  * Limits are checked before step 1 (checkVideoFile, src/lib/video-limits.ts).
+ * If step 2 or 3 fails, the caller calls abandonVideoUpload so the row from
+ * step 1 does not stay in "waiting" ("Uploading…") forever. Rows left behind
+ * anyway (tab closed mid-upload) are removed by the daily cron
+ * (deleteAbandonedVideoUploads, src/lib/video-jobs.server.ts).
  */
 
 export interface VideoUploadTicket {
@@ -38,4 +42,12 @@ export async function finishVideoUpload(videoId: string): Promise<void> {
     const data = await res.json().catch(() => ({}))
     throw new Error(data.error || `Could not start video processing (${res.status})`)
   }
+}
+
+/**
+ * Best effort: delete the row of an upload that failed or was cancelled.
+ * Errors are ignored; the cron catches what is left.
+ */
+export async function abandonVideoUpload(videoId: string): Promise<void> {
+  await fetch(`/api/videos/${videoId}`, { method: 'DELETE' }).catch(() => {})
 }

@@ -17,7 +17,7 @@ import type JSZip from 'jszip'
 import type { ExportManifest, ImportError } from '@/lib/import-shared'
 import { validateMarkdownSyntax, parseFrontmatter, attachmentContentType } from '@/lib/import-shared'
 import { checkImportTargets, createImportStructure } from '@/lib/import-actions'
-import { requestVideoUpload, finishVideoUpload } from '@/lib/video-upload-client'
+import { requestVideoUpload, finishVideoUpload, abandonVideoUpload } from '@/lib/video-upload-client'
 import { checkVideoFile } from '@/lib/video-limits'
 
 export interface ParsedPage {
@@ -260,11 +260,16 @@ async function uploadVideo(skriptId: string, video: ParsedVideo): Promise<void> 
   if (problem) throw new Error(problem)
   const { uploadUrl, videoId, uploadHeaders } = await requestVideoUpload(video.filename, skriptId, contentType, bytes.byteLength)
 
-  const putRes = await fetch(uploadUrl, { method: 'PUT', body: bytes, headers: uploadHeaders })
-  if (!putRes.ok) throw new Error(`Video upload failed (${putRes.status})`)
-  // Queues the encode; the worker (scripts/video-worker.mjs) marks the row
-  // ready, same as a normal dashboard upload.
-  await finishVideoUpload(videoId)
+  try {
+    const putRes = await fetch(uploadUrl, { method: 'PUT', body: bytes, headers: uploadHeaders })
+    if (!putRes.ok) throw new Error(`Video upload failed (${putRes.status})`)
+    // Queues the encode; the worker (scripts/video-worker.mjs) marks the row
+    // ready, same as a normal dashboard upload.
+    await finishVideoUpload(videoId)
+  } catch (error) {
+    await abandonVideoUpload(videoId)
+    throw error
+  }
 }
 
 /**

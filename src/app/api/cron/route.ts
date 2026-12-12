@@ -12,6 +12,7 @@
  * - Prune old metric_points and db_activity_hours rows
  * - Delete unclaimed anonymous skript imports past retention (7 days)
  * - Delete archived exams (ExamRecord) past their retention (5 years)
+ * - Delete video rows whose browser upload never finished (> 7 h in "waiting")
  */
 
 import { NextRequest, NextResponse } from 'next/server'
@@ -23,6 +24,7 @@ import { PATH_METRIC_PREFIX } from '@/lib/metrics/buffer'
 import { sendDueTrialEmails } from '@/lib/trial-emails'
 import { deleteExpiredImports } from '@/lib/script-import/service'
 import { purgeExpiredExamRecords } from '@/lib/exam-records'
+import { deleteAbandonedVideoUploads } from '@/lib/video-jobs.server'
 
 
 export async function POST(request: NextRequest) {
@@ -205,6 +207,14 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('[cron] exam-record cleanup error:', error)
     results.deletedExamRecords = 'error'
+  }
+
+  // --- Task 6: Delete abandoned video uploads (src/lib/video-jobs.server.ts) ---
+  try {
+    results.deletedAbandonedVideoUploads = await deleteAbandonedVideoUploads()
+  } catch (error) {
+    console.error('[cron] abandoned video uploads error:', error)
+    results.deletedAbandonedVideoUploads = 'error'
   }
 
   return NextResponse.json({ success: true, results })

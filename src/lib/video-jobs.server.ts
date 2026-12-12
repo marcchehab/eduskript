@@ -26,6 +26,33 @@ export function newUploadKey(filename: string): string {
   return `${videoS3Prefix()}video-uploads/${randomBytes(16).toString('hex')}.${ext}`
 }
 
+/** Presigned upload URLs live 6 h (src/app/api/videos/upload-url/route.ts). */
+const ABANDONED_UPLOAD_MS = 7 * 3600 * 1000
+
+/**
+ * Delete self-hosted rows still in "waiting" after the upload URL expired:
+ * the browser never finished (tab closed, network gone). Such a row shows
+ * "Uploading…" forever and blocks re-uploading the same filename
+ * (@@unique filename/provider/uploader). Also deletes an original that did
+ * arrive without the encode being queued. Called by the daily cron.
+ * O(n) in abandoned rows; the JSON filter scans the videos table.
+ */
+export async function deleteAbandonedVideoUploads(): Promise<number> {
+  const rows = await prisma.video.findMany({
+    where: {
+      provider: 'self',
+      updatedAt: { lt: new Date(Date.now() - ABANDONED_UPLOAD_MS) },
+      metadata: { path: ['status'], equals: 'waiting' },
+    },
+    select: { id: true, encodeJobId: true, metadata: true },
+  })
+  for (const row of rows) {
+    await prisma.video.delete({ where: { id: row.id } })
+    await cleanupDeletedVideo(row.encodeJobId, (row.metadata ?? {}) as Meta)
+  }
+  return rows.length
+}
+
 export function newOutputPrefix(): string {
   return `${videoS3Prefix()}videos/${randomUUID()}/`
 }
