@@ -59,9 +59,9 @@ The WAL repo must be mounted: recovery fetches WAL via `pgbackrest archive-get`.
 
 ## C. Restore files (object storage backup, files-backup.sh)
 
-The backup is an `rclone crypt` mirror in dc4-a (README.md "Backups (object
+The backup is an `rclone crypt` mirror on Ceph gva1 (README.md "Backups (object
 storage)"). On the VPS, `fb` below = `sudo eduskript-files-backup rclone`
-(rclone with the remotes `src:` = live buckets dc3-a, `filesbackup:` =
+(rclone with the remotes `src:` = live buckets on gva2, `filesbackup:` =
 decrypted view of the backup). Only `current/` and `deleted/` exist in it.
 
 Find and restore **one file** (keys as in the `files`/`videos` tables, e.g.
@@ -75,23 +75,22 @@ fb copyto filesbackup:current/eduskript-teacher-files/files/<hash>.png src:edusk
 For a deleted file use `filesbackup:deleted/<YYYY-MM-DD>/<bucket>/<key>` as
 the source. Writing to `src:` changes production: double-check the key.
 
-Whole bucket back into a (new or emptied) dc3-a container — `copy`, never
+Whole bucket back into a (new or emptied) gva2 bucket — `copy`, never
 `sync` (sync would delete what is newer in the source):
 ```
 fb copy filesbackup:current/eduskript-teacher-files src:eduskript-teacher-files --transfers 16 -P
 ```
-A new container must first be made public again (Swift `X-Container-Read:
-.r:*` + CORS metadata, README.md "File storage"); the app builds public URLs
-from `S3_PUBLIC_BASE_URL`.
+A new teacher bucket needs the public-read bucket policy and CORS again
+(README.md "File storage"); the app builds public URLs from `S3_PUBLIC_BASE_URL`.
 
-If dc3-a is down: copy into a new container in dc4-a (`dst:<name>`, created
-with a Keystone token) and point `S3_ENDPOINT`, `S3_PUBLIC_BASE_URL` and
-`NEXT_PUBLIC_KARA_TILESET_URL` (config/deploy.yml) at `s3.pub2`.
+If gva2 is down: copy into new buckets on gva1 (`dst:<name>`, S3 CreateBucket
++ policy/CORS as above) and point `S3_ENDPOINT`, `S3_PUBLIC_BASE_URL` and
+`NEXT_PUBLIC_KARA_TILESET_URL` (config/deploy.yml) at `s3.gva1`.
 
 Without the VPS: install rclone anywhere, then
 ```
 export RCLONE_CONFIG_DST_TYPE=s3 RCLONE_CONFIG_DST_PROVIDER=Other \
-  RCLONE_CONFIG_DST_ENDPOINT=https://s3.pub2.infomaniak.cloud RCLONE_CONFIG_DST_REGION=us-east-1 \
+  RCLONE_CONFIG_DST_ENDPOINT=https://s3.gva1.infomaniak.cloud RCLONE_CONFIG_DST_REGION=us-east-1 \
   RCLONE_CONFIG_DST_FORCE_PATH_STYLE=true RCLONE_CONFIG_DST_NO_CHECK_BUCKET=true \
   RCLONE_CONFIG_DST_ACCESS_KEY_ID=<S3_ACCESS_KEY> RCLONE_CONFIG_DST_SECRET_ACCESS_KEY=<S3_SECRET_KEY> \
   RCLONE_CONFIG_FB_TYPE=crypt RCLONE_CONFIG_FB_REMOTE=dst:eduskript-files-backup \

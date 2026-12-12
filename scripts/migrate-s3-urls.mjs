@@ -25,7 +25,7 @@
  * on Ceph, so reversing them breaks them; see "Rollback" in MIGRATION-S3.md.
  * user_data rows get version + 1 so syncing clients pull the new value.
  *
- * Cost: one full scan per (column, rule): 9 columns × 6 rules. Fine at
+ * Cost: one full scan per (column, rule): 12 columns × 6 rules. Fine at
  * today's size (pages/page_versions are the big ones).
  */
 
@@ -84,6 +84,11 @@ const COLUMNS = [
   ['sites', 'page_icon', false],
   ['sites', 'extra_settings', true],
   ['plugins', '"entryHtml"', false],
+  // Not in the 2026-12-01 inventory; found by a scan of all text/json columns
+  // after the first run on 2026-12-12.
+  ['front_pages', 'content', false],
+  ['front_page_versions', 'content', false],
+  ['user_data_checkpoints', 'payload', true],
 ]
 
 const db = new pg.Client({ connectionString: process.env.DATABASE_URL })

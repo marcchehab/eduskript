@@ -1,6 +1,7 @@
 #!/bin/bash
 # Nightly backup of the object storage (teacher files + imports) from
-# Infomaniak dc3-a (Geneva) to dc4-a (Winterthur). Run as root on the VPS by
+# Infomaniak Ceph gva2 (Geneva DC4) to gva1 (Geneva DC3, another building).
+# Run as root on the VPS by
 # eduskript-files-backup.timer (install-ops.sh). Uses the Debian rclone
 # package (1.60, aws-sdk-go v1: no aws-chunked uploads, which Swift rejects).
 #
@@ -9,13 +10,11 @@
 #                                (restore, inspection; see RESTORE.md)
 #
 # Remotes (configured via RCLONE_CONFIG_* env, no rclone.conf):
-#   src:         the app's storage: FILES_BACKUP_SRC_ENDPOINT (default dc3-a,
-#                https://s3.pub1.infomaniak.cloud), the app's key (S3_* in
+#   src:         the app's storage, FILES_BACKUP_SRC_ENDPOINT (default
+#                https://s3.gva2.infomaniak.cloud), the app's key (S3_* in
 #                /etc/eduskript/app.env)
-#   dst:         FILES_BACKUP_DST_ENDPOINT (default dc4-a), the app's key unless
-#                FILES_BACKUP_DST_ACCESS_KEY/_SECRET_KEY are set in
-#                /etc/eduskript/files-backup.env (needed once the app moved to
-#                Ceph, whose keys differ from the Swift EC2 key; MIGRATION-S3.md)
+#   dst:         FILES_BACKUP_DST_ENDPOINT (default https://s3.gva1.infomaniak.cloud),
+#                same key (Ceph keys are project-wide)
 #   filesbackup: rclone crypt over dst:eduskript-files-backup (file contents and
 #                names encrypted; password FILES_BACKUP_CRYPT_PASS in
 #                /etc/eduskript/files-backup.env — without it the backup is
@@ -45,18 +44,16 @@ envval() { sed -n "s/^$2=//p" "$1" | tail -1; }
 KEY=$(envval /etc/eduskript/app.env S3_ACCESS_KEY)
 SECRET=$(envval /etc/eduskript/app.env S3_SECRET_KEY)
 CRYPT_PASS=$(envval /etc/eduskript/files-backup.env FILES_BACKUP_CRYPT_PASS)
-DST_KEY=$(envval /etc/eduskript/files-backup.env FILES_BACKUP_DST_ACCESS_KEY)
-DST_SECRET=$(envval /etc/eduskript/files-backup.env FILES_BACKUP_DST_SECRET_KEY)
 [ -n "$KEY" ] && [ -n "$SECRET" ] && [ -n "$CRYPT_PASS" ] || { echo "missing S3 key or FILES_BACKUP_CRYPT_PASS" >&2; exit 1; }
 
-configure_remote() { # name endpoint key secret
+configure_remote() { # name endpoint
   export RCLONE_CONFIG_$1_TYPE=s3 RCLONE_CONFIG_$1_PROVIDER=Other \
     RCLONE_CONFIG_$1_ENDPOINT="$2" RCLONE_CONFIG_$1_REGION=us-east-1 \
     RCLONE_CONFIG_$1_FORCE_PATH_STYLE=true RCLONE_CONFIG_$1_NO_CHECK_BUCKET=true \
-    RCLONE_CONFIG_$1_ACCESS_KEY_ID="$3" RCLONE_CONFIG_$1_SECRET_ACCESS_KEY="$4"
+    RCLONE_CONFIG_$1_ACCESS_KEY_ID="$KEY" RCLONE_CONFIG_$1_SECRET_ACCESS_KEY="$SECRET"
 }
-configure_remote SRC "${FILES_BACKUP_SRC_ENDPOINT:-https://s3.pub1.infomaniak.cloud}" "$KEY" "$SECRET"
-configure_remote DST "${FILES_BACKUP_DST_ENDPOINT:-https://s3.pub2.infomaniak.cloud}" "${DST_KEY:-$KEY}" "${DST_SECRET:-$SECRET}"
+configure_remote SRC "${FILES_BACKUP_SRC_ENDPOINT:-https://s3.gva2.infomaniak.cloud}"
+configure_remote DST "${FILES_BACKUP_DST_ENDPOINT:-https://s3.gva1.infomaniak.cloud}"
 export RCLONE_CONFIG_FILESBACKUP_TYPE=crypt \
   RCLONE_CONFIG_FILESBACKUP_REMOTE="dst:$DEST_CONTAINER" \
   RCLONE_CONFIG_FILESBACKUP_FILENAME_ENCRYPTION=standard \

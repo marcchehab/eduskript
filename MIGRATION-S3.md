@@ -1,6 +1,6 @@
 # Object storage: Swift S3 layer → Infomaniak Ceph Object Storage
 
-Planned for Thursday afternoon, 2026-12-03.
+Done 2026-12-12 (Saturday evening), see "Log" at the end.
 
 Why: every S3 endpoint we use (`s3.pub1`, `s3.pub2`) is Infomaniak's S3
 compatibility layer over OpenStack Swift. Infomaniak: "This S3 compatibility
@@ -146,3 +146,26 @@ retrievable, so it is no offsite backup. Open: decision 1, app/backup keys,
 Until step 2.4 nothing irreversible happens: redeploy the previous commit,
 old buckets are untouched. After the URL rewrite: run the rewrite script in
 reverse (it maps base → base) and redeploy.
+
+## Log 2026-12-12
+
+1. App key (old EC2 key `8b9818…`) works on Ceph gva1 and gva2 (keys are
+   project-wide), so no new keys. Test key from 2026-12-03 still exists.
+2. Buckets on gva2 created from the app container (SDK): teacher-files with
+   public-read bucket policy, CORS `*` GET/HEAD/PUT/POST on all three.
+3. `rclone sync -M` pub1 → gva2 on the VPS (/root/ceph-sync.sh): 26'071
+   objects / 5.095 GiB teacher files + 31 snaps in ~3.5 min; counts, sizes,
+   md5 and Content-Type/Cache-Control/Content-Disposition identical.
+4. Deployed 64b47d2e (S3_* → gva2), delta sync, `migrate-s3-urls.mjs --apply`:
+   213 + 5 rows. A scan of all text/json columns found 3 columns missing from
+   the inventory (front_pages, front_page_versions, user_data_checkpoints);
+   added to the script and rewritten. Afterwards no `s3.pub1` left in the DB.
+5. Checks: frontpage images + HLS (playlist, variant, segment, CORS) from gva2,
+   Kara tiles, server PutObject + public GET, presigned PUT (teacher, imports),
+   user bucket 403 anonymously.
+6. Backups: buckets `eduskript-backups`, `eduskript-files-backup` on gva1;
+   repo2 endpoint → s3.gva1 (bin/reboot-db), stanza-create, check, full backup
+   to repo2; files-backup.sh now gva2 → gva1, first full run.
+7. Open: browser-side upload tests (image, video → encode → play, snap);
+   delete the test key; step 4 (old Swift containers + old Winterthur repo2
+   ~2027-01-12).

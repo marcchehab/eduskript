@@ -79,7 +79,7 @@ WantedBy=timers.target
 U
 unit eduskript-files-backup.service <<'U'
 [Unit]
-Description=Object storage backup dc3-a -> dc4-a (rclone crypt)
+Description=Object storage backup Ceph gva2 -> gva1 (rclone crypt)
 After=network-online.target
 Wants=network-online.target
 [Service]

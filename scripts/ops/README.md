@@ -33,14 +33,17 @@ pushed empty values and took Caddy down. Don't go back to that.
 
 ## File storage
 
-Teacher uploads: Infomaniak Public Cloud object storage (project
-`PCP-XAUZCPS`, region dc3-a, endpoint `s3.pub1.infomaniak.cloud`), buckets
-`eduskript-teacher-files` (public read via Swift container ACL, CORS `*`) and
-`eduskript-imports` (private). Credentials in /etc/eduskript/app.env (`S3_*`).
-Swift quirks are documented at the top of `src/lib/s3.ts`. Container ACL/CORS
-are Swift metadata (`X-Container-Read`, `X-Container-Meta-Access-Control-*`),
-set once with a Keystone token — not via the S3 API. The old Scaleway bucket
-`eduskript-teacher-files` (fr-par) is kept read-only as a fallback for now.
+App buckets: Infomaniak Ceph Object Storage (project `PCP-XAUZCPS`, region
+gva2 = Geneva DC4, the VPS's building per Infomaniak support 2026-12-08;
+endpoint `s3.gva2.infomaniak.cloud`) since 2026-12-12: `eduskript-teacher-files`
+(public read via bucket policy), `eduskript-user-data` and `eduskript-imports`
+(private); CORS `*` (GET/HEAD/PUT/POST) on all three via PutBucketCors.
+Public URL: `https://s3.gva2.infomaniak.cloud/<project_id>:<bucket>/<key>`.
+Credentials in /etc/eduskript/app.env (`S3_*`; the old EC2 key, Ceph keys are
+project-wide). Console: Cloud Computing → eduskript → Object Storage. Bucket
+setup and the provider check: `scripts/ops/s3-compat-test.mjs`, MIGRATION-S3.md.
+The old Swift containers on `s3.pub1` (dc3-a) are kept untouched until
+~2027-01-12 (MIGRATION-S3.md step 4).
 
 ## Everyday
 
@@ -69,18 +72,18 @@ for ~30 s, and `kamal rollback` runs old code against the new schema).
 
 - repo1 local `/var/lib/eduskript/pgbackrest`: WAL continuously, full Sun
   01:15, diff Mon–Sat 01:15, 2 fulls kept → point-in-time restore ~14 days.
-- repo2 Infomaniak object storage, region dc4-a (Winterthur; VPS and teacher
-  files are in Geneva, dc3-a), bucket `eduskript-backups`: moved there from
-  Scaleway fr-par on 2026-10-07. Key = the app's EC2 key (`S3_ACCESS_KEY`/`S3_SECRET_KEY`,
-  copied into /etc/eduskript/db.env). Setup steps, for a rebuild:
-  1. Create the container with a Keystone token (S3 CreateBucket is not used):
-     `PUT https://s3.pub2.infomaniak.cloud/object/v1/AUTH_<project>/eduskript-backups`.
-     The Keystone token comes from `api.pub1.infomaniak.cloud/identity` (it
-     serves both regions; `api.pub2` answered 503).
+- repo2 Infomaniak Ceph object storage, region gva1 (Geneva DC3, a different
+  building from the VPS and the app buckets in DC4), bucket `eduskript-backups`:
+  since 2026-12-12 (Swift dc4-a Winterthur 2026-10-07..12-12, Scaleway before;
+  the old Winterthur repo is kept until ~2027-01-12). Key = the app's key
+  (`S3_ACCESS_KEY`/`S3_SECRET_KEY`, copied into /etc/eduskript/db.env).
+  Setup steps, for a rebuild:
+  1. Create the bucket (S3 CreateBucket, e.g. with the app container's SDK
+     like MIGRATION-S3.md step 1; no public policy).
   2. `PGBACKREST_REPO2_CIPHER_PASS` must be in `/etc/eduskript/db.env`.
   3. In `config/deploy.yml` → `accessories.db.env`: clear
      `PGBACKREST_REPO2_TYPE: s3`, `PGBACKREST_REPO2_S3_BUCKET: eduskript-backups`,
-     `PGBACKREST_REPO2_S3_ENDPOINT: s3.pub2.infomaniak.cloud`,
+     `PGBACKREST_REPO2_S3_ENDPOINT: s3.gva1.infomaniak.cloud`,
      `PGBACKREST_REPO2_S3_REGION: us-east-1`, `PGBACKREST_REPO2_PATH: /pgbackrest`,
      `PGBACKREST_REPO2_CIPHER_TYPE: aes-256-cbc`,
      `PGBACKREST_REPO2_RETENTION_FULL: "26"`, `PGBACKREST_REPO2_RETENTION_DIFF: "14"`,
@@ -99,8 +102,10 @@ for ~30 s, and `kamal rollback` runs old code against the new schema).
 
 `files-backup.sh` (installed as `/usr/local/sbin/eduskript-files-backup`,
 timer `eduskript-files-backup.timer`, daily 03:15) mirrors the production
-buckets `eduskript-teacher-files` and `eduskript-imports` from dc3-a (Geneva)
-to the container `eduskript-files-backup` in dc4-a (Winterthur) with
+buckets `eduskript-teacher-files`, `eduskript-user-data` and `eduskript-imports`
+from Ceph gva2 (Geneva DC4) to the bucket `eduskript-files-backup` on Ceph gva1
+(Geneva DC3; endpoints `FILES_BACKUP_SRC_ENDPOINT`/`FILES_BACKUP_DST_ENDPOINT`
+in `/etc/eduskript-ops.env`; Swift pub1 → pub2 until 2026-12-12) with
 `rclone sync` through an `rclone crypt` remote (contents and object names
 encrypted). Since 2026-10-29.
 
@@ -108,24 +113,24 @@ encrypted). Since 2026-10-29.
   `deleted/<YYYY-MM-DD>/<bucket>/<key>` = objects deleted or overwritten in
   the source that night (`--backup-dir`). `deleted/` dirs older than 30 days
   are purged by the same script, so deletions (e.g. account deletion) are
-  gone from the backup after 30 days. No Swift object versioning.
+  gone from the backup after 30 days. No bucket versioning.
 - Credentials: the app's EC2 key, read from `/etc/eduskript/app.env`
-  (`S3_ACCESS_KEY`/`S3_SECRET_KEY`; it works in dc4-a too). Crypt password:
+  (`S3_ACCESS_KEY`/`S3_SECRET_KEY`; valid for gva1 and gva2). Crypt password:
   `FILES_BACKUP_CRYPT_PASS` in `/etc/eduskript/files-backup.env` (root:deploy
   640, included in `bin/sync-secrets`). Without it the backup is unreadable.
 - rclone is the Debian package (1.60, aws-sdk-go v1): it sends no
-  aws-chunked/checksum headers, which Swift's S3 layer rejects. Remotes are
+  aws-chunked/checksum headers (Swift's S3 layer rejected them; Ceph would
+  accept them). Remotes are
   defined via `RCLONE_CONFIG_*` env in the script, there is no rclone.conf;
   `sudo eduskript-files-backup rclone <args>` runs rclone with them
   (`src:`, `dst:`, `filesbackup:`).
 - Change detection: `--update --use-server-modtime` (LastModified + size, no
   HEAD per object). Nightly runs only list both sides.
-- The destination container was created like `eduskript-backups` (Keystone
-  token, `PUT https://s3.pub2.infomaniak.cloud/object/v1/AUTH_<project>/eduskript-files-backup`),
-  private (no `X-Container-Read`).
+- The destination bucket was created like `eduskript-backups` (S3
+  CreateBucket on gva1), private (no bucket policy).
 - Snaps: bucket `eduskript-user-data` (private, since 2026-10-30). Snaps saved
   before that are data URLs in the database (in the DB backups). Dev buckets and
-  `eduskript-atlas-backup` (dc3-a) are not backed up.
+  `eduskript-atlas-backup` (Swift dc3-a) are not backed up.
 - Monitoring: heartbeat `FILES_BACKUP_HEARTBEAT_URL` in `/etc/eduskript-ops.env`
   (healthchecks.io check `eduskript-files-backup`, daily, 2 h grace; the ping
   body has object counts/sizes). On success the script writes
