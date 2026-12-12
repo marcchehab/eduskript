@@ -169,3 +169,9 @@ reverse (it maps base → base) and redeploy.
 7. Open: browser-side upload tests (image, video → encode → play, snap);
    delete the test key; step 4 (old Swift containers + old Winterthur repo2
    ~2027-01-12).
+8. Video upload from the browser failed: Ceph answers the anonymous CORS
+   preflight on the plain path-style URL with 403 (no CORS headers); only the
+   tenant form `<tenant>:<bucket>` resolves. Fixed in 4c7a3c00 (presigned
+   uploads signed with the tenant bucket form). Server-side tests had missed
+   it because they send no preflight; s3-compat-test.mjs preflighted the
+   tenant URL only.
