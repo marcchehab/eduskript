@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { publicBucketUrl } from '@/lib/s3-public-url'
+import { publicBucketUrl, presignBucketName } from '@/lib/s3-public-url'
 import { snapImageSrc, snapKeyFromUrl } from '@/lib/snap-url'
 
 describe('publicBucketUrl', () => {
@@ -10,6 +10,16 @@ describe('publicBucketUrl', () => {
   })
   it('joins the Ceph tenant form without a slash', () => {
     expect(publicBucketUrl('https://s3.gva2.infomaniak.cloud/abc123:', 'b')).toBe('https://s3.gva2.infomaniak.cloud/abc123:b')
+  })
+})
+
+describe('presignBucketName', () => {
+  it('uses the tenant form on Ceph', () => {
+    expect(presignBucketName('https://s3.gva2.infomaniak.cloud/abc123:', 'b')).toBe('abc123:b')
+  })
+  it('keeps the bucket name elsewhere', () => {
+    expect(presignBucketName('https://s3.fr-par.scw.cloud', 'b')).toBe('b')
+    expect(presignBucketName('https://s3.pub1.infomaniak.cloud/object/v1/AUTH_x', 'b')).toBe('b')
   })
 })
 

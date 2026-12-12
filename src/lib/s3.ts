@@ -31,7 +31,7 @@ import {
 } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { createHash } from 'crypto'
-import { publicBucketUrl } from './s3-public-url'
+import { publicBucketUrl, presignBucketName } from './s3-public-url'
 import { snapKeyFromUrl } from './snap-url'
 
 // Scaleway Object Storage configuration
@@ -212,7 +212,8 @@ export async function generatePresignedUploadUrl(
   contentLength?: number
 ): Promise<{ url: string; expiresAt: Date }> {
   const client = getS3Client()
-  const targetBucket = bucket || SCALEWAY_BUCKET
+  // Tenant form on Ceph, so the browser's CORS preflight finds the bucket.
+  const targetBucket = presignBucketName(PUBLIC_BASE_URL, bucket || SCALEWAY_BUCKET || '')
 
   const command = new PutObjectCommand({
     Bucket: targetBucket,
