@@ -241,6 +241,15 @@ function getPyodide() {
 // The first run message awaits the same promise.
 getPyodide()
 
+// Drop a .py aux file's module from sys.modules so the next import re-executes it.
+async function bustModule(py, name) {
+  if (!/\\.py$/i.test(String(name))) return
+  const moduleName = String(name).replace(/\\.py$/i, '')
+  try {
+    await py.runPythonAsync('import sys\\nif ' + JSON.stringify(moduleName) + ' in sys.modules: del sys.modules[' + JSON.stringify(moduleName) + ']')
+  } catch {}
+}
+
 function safeResult(val) {
   if (val === undefined || val === null) return null
   const t = typeof val
@@ -283,15 +292,15 @@ self.onmessage = async (e) => {
       // Text aux files: write + bust the module cache so re-imports pick up edits.
       for (const f of msg.textFiles || []) {
         py.FS.writeFile(f.name, f.content)
-        const moduleName = String(f.name).replace(/\\.py$/i, '')
-        try {
-          await py.runPythonAsync('import sys\\nif ' + JSON.stringify(moduleName) + ' in sys.modules: del sys.modules[' + JSON.stringify(moduleName) + ']')
-        } catch {}
+        await bustModule(py, f.name)
       }
 
-      // Binary aux files (csv/db/png/etc.)
+      // Binary aux files (csv/db/png/etc., and teacher \`assets=\` — a .py asset
+      // arrives here too). Bust the module cache for .py, else a second run
+      // reuses the first import and module-level state (e.g. counters) carries over.
       for (const f of msg.binaryFiles || []) {
         py.FS.writeFile(f.name, f.bytes)
+        await bustModule(py, f.name)
       }
 
       // Student code
@@ -324,15 +333,17 @@ self.onmessage = async (e) => {
       py.setStdout({ batched: () => {} })
       py.setStderr({ batched: () => {} })
 
-      const { studentCode, setupLines, assertions, auxFiles, usesTurtle } = msg
+      const { studentCode, setupLines, assertions, auxFiles, binaryFiles, usesTurtle } = msg
 
-      // Aux files first + cache-bust.
+      // Aux files first + cache-bust (same files as a run, so a check before
+      // any run still finds teacher \`assets=\`, and module state starts fresh).
       for (const f of auxFiles || []) {
         py.FS.writeFile(f.name, f.content)
-        const moduleName = String(f.name).replace(/\\.py$/i, '')
-        try {
-          await py.runPythonAsync('import sys\\nif ' + JSON.stringify(moduleName) + ' in sys.modules: del sys.modules[' + JSON.stringify(moduleName) + ']')
-        } catch {}
+        await bustModule(py, f.name)
+      }
+      for (const f of binaryFiles || []) {
+        py.FS.writeFile(f.name, f.bytes)
+        await bustModule(py, f.name)
       }
 
       py.FS.writeFile('__eduskript_student.py', studentCode)
@@ -592,6 +603,8 @@ export interface RunChecksOpts {
   studentCode: string
   checkCode: string
   auxFiles: PythonFile[]
+  /** Binary aux files incl. teacher `assets=` (.py assets become importable modules). */
+  binaryFiles?: { name: string; bytes: Uint8Array }[]
   signal?: AbortSignal
   timeoutMs?: number
 }
@@ -693,6 +706,7 @@ function runChecksInner(opts: RunChecksOpts): Promise<PythonCheckResult[]> {
       setupLines,
       assertions,
       auxFiles: opts.auxFiles,
+      binaryFiles: opts.binaryFiles ?? [],
       usesTurtle,
     })
   })

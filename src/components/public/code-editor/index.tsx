@@ -3482,6 +3482,48 @@ export const CodeEditor = memo(function CodeEditor({
   }
 
   // Run Python code with Pyodide (for matplotlib, numpy, etc.)
+  // Collect binary aux files (incl. teacher `assets=`). Precedence: editor → skript → global → teacher.
+  // The worker writes them in the order received; `seen` makes the first one win.
+  // Used by runs and checks alike, so a check sees the same files as a run.
+  const collectBinaryFiles = async (): Promise<{ name: string; bytes: Uint8Array }[]> => {
+    const binaryFiles: { name: string; bytes: Uint8Array }[] = []
+    const seen = new Set<string>()
+    const studentBinaryScopes: BinaryFileData[] = [
+      editorBinariesRef.current,
+      skriptBinariesRef.current,
+      globalBinariesRef.current,
+    ]
+    for (const scope of studentBinaryScopes) {
+      for (const file of scope.files) {
+        if (seen.has(file.name)) continue
+        seen.add(file.name)
+        const buf = new Uint8Array(await file.bytes.arrayBuffer())
+        binaryFiles.push({ name: file.name, bytes: buf })
+      }
+    }
+    for (const att of attachedFilesRef.current || []) {
+      if (seen.has(att.name)) continue
+      let bytes = attachedFileBytesRef.current.get(att.url)
+      if (!bytes) {
+        try {
+          const resp = await fetch(att.url)
+          if (!resp.ok) {
+            addOutput(`Failed to load attached file '${att.name}': ${resp.status}`, OutputLevel.ERROR)
+            continue
+          }
+          bytes = new Uint8Array(await resp.arrayBuffer())
+          attachedFileBytesRef.current.set(att.url, bytes)
+        } catch (err) {
+          addOutput(`Failed to load attached file '${att.name}': ${err instanceof Error ? err.message : String(err)}`, OutputLevel.ERROR)
+          continue
+        }
+      }
+      seen.add(att.name)
+      binaryFiles.push({ name: att.name, bytes })
+    }
+    return binaryFiles
+  }
+
   const runPyodideCode = async (code: string) => {
     setRunState(RunState.RUNNING)
     setOutput([])
@@ -3527,44 +3569,7 @@ export const CodeEditor = memo(function CodeEditor({
     const importFiles = [...withToolboxDefault(skriptImportsRef.current?.files || [], toolboxName), ...(globalImportsRef.current?.files || [])]
     const textFiles = [...(localFiles.length > 1 ? localFiles : []), ...importFiles]
 
-    // Collect binary aux files. Precedence: editor → skript → global → teacher.
-    // Same student-mental-model ordering as before; the worker writes them in
-    // the order received and the writes are gated by `seen` so the first wins.
-    const binaryFiles: { name: string; bytes: Uint8Array }[] = []
-    const seen = new Set<string>()
-    const studentBinaryScopes: BinaryFileData[] = [
-      editorBinariesRef.current,
-      skriptBinariesRef.current,
-      globalBinariesRef.current,
-    ]
-    for (const scope of studentBinaryScopes) {
-      for (const file of scope.files) {
-        if (seen.has(file.name)) continue
-        seen.add(file.name)
-        const buf = new Uint8Array(await file.bytes.arrayBuffer())
-        binaryFiles.push({ name: file.name, bytes: buf })
-      }
-    }
-    for (const att of attachedFilesRef.current || []) {
-      if (seen.has(att.name)) continue
-      let bytes = attachedFileBytesRef.current.get(att.url)
-      if (!bytes) {
-        try {
-          const resp = await fetch(att.url)
-          if (!resp.ok) {
-            addOutput(`Failed to load attached file '${att.name}': ${resp.status}`, OutputLevel.ERROR)
-            continue
-          }
-          bytes = new Uint8Array(await resp.arrayBuffer())
-          attachedFileBytesRef.current.set(att.url, bytes)
-        } catch (err) {
-          addOutput(`Failed to load attached file '${att.name}': ${err instanceof Error ? err.message : String(err)}`, OutputLevel.ERROR)
-          continue
-        }
-      }
-      seen.add(att.name)
-      binaryFiles.push({ name: att.name, bytes })
-    }
+    const binaryFiles = await collectBinaryFiles()
 
     // Stop button + hard timeout both terminate the worker. Either path also
     // kills any in-flight silent exam check below (it shares the worker).
@@ -3634,6 +3639,7 @@ export const CodeEditor = memo(function CodeEditor({
             studentCode: code,
             checkCode: effectiveCheckCode,
             auxFiles: allAuxFiles,
+            binaryFiles,
             timeoutMs: STUDENT_PYODIDE_TIMEOUT_MS,
           })
           const newChecksUsed = checksUsed + 1
@@ -3842,6 +3848,7 @@ export const CodeEditor = memo(function CodeEditor({
         studentCode: code,
         checkCode: effectiveCheckCode,
         auxFiles: allAuxFiles,
+        binaryFiles: await collectBinaryFiles(),
         signal: controller.signal,
         timeoutMs: STUDENT_PYODIDE_TIMEOUT_MS,
       })
