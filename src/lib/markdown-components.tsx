@@ -10,6 +10,7 @@ import Image from 'next/image'
 import type { SkriptFilesData } from './skript-files'
 import { resolveFile, resolveUrl, resolveExcalidraw } from './skript-files'
 import { CodeEditor } from '@/components/public/code-editor'
+import { TaskListItem } from '@/components/markdown/task-list-item'
 import { HtmlPreviewEditor } from '@/components/public/code-editor/html-preview-editor'
 import { DeferredMount } from '@/components/public/code-editor/deferred-mount'
 import { EditorPrintFrame, PrintCode } from '@/components/public/code-editor/print-code'
@@ -1080,6 +1081,11 @@ export function createMarkdownComponents(
     audio: AudioComponent,
     source: SourceComponent,
     blockquote: BlockquoteComponent,
+    // GFM task lists: clickable, persisted per visitor (task-list-item.tsx).
+    li: (props: React.LiHTMLAttributes<HTMLLIElement>) =>
+      typeof props.className === 'string' && props.className.split(' ').includes('task-list-item')
+        ? <TaskListItem {...props} pageId={pageId} />
+        : <li {...props} />,
     h1: createHeading(1),
     h2: createHeading(2),
     h3: createHeading(3),

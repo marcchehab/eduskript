@@ -3539,3 +3539,18 @@ mark {
 @media (prefers-reduced-motion: reduce) {
   .kara-ad-disco, .kara-ad-disco::before { animation: none; }
 }
+
+/* GFM task lists (`- [ ] …`), rendered by components/markdown/task-list-item.tsx. */
+.prose-theme ul.contains-task-list { list-style: none; padding-left: 0; }
+.prose-theme li.task-list-item { display: flex; align-items: flex-start; gap: 0.6em; padding-left: 0; }
+.prose-theme li.task-list-item::marker { content: none; }
+.task-list-box {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 1.15em; height: 1.15em; margin-top: 0.3em;
+  border: 2px solid hsl(var(--muted-foreground)); border-radius: 0.3em;
+  color: hsl(var(--primary-foreground)); cursor: pointer; transition: background-color .15s, border-color .15s;
+}
+.task-list-box:hover { border-color: hsl(var(--primary)); }
+.task-list-box.is-checked { background: hsl(var(--primary)); border-color: hsl(var(--primary)); }
+.task-list-text { cursor: pointer; }
+.task-list-text.is-checked { opacity: 0.6; text-decoration: line-through; }
