@@ -11,6 +11,7 @@ import type { SkriptFilesData } from './skript-files'
 import { resolveFile, resolveUrl, resolveExcalidraw } from './skript-files'
 import { CodeEditor } from '@/components/public/code-editor'
 import { TaskListItem } from '@/components/markdown/task-list-item'
+import { parseLockedLines } from '@/lib/code-editor/locked-lines'
 import { HtmlPreviewEditor } from '@/components/public/code-editor/html-preview-editor'
 import { DeferredMount } from '@/components/public/code-editor/deferred-mount'
 import { EditorPrintFrame, PrintCode } from '@/components/public/code-editor/print-code'
@@ -461,6 +462,7 @@ export function createMarkdownComponents(
     const karaTileAttr = (props['dataKaraTile'] as string) || (props['data-kara-tile'] as string)
     const karaCodeWidthAttr = (props['dataKaraCodeWidth'] as string) || (props['data-kara-code-width'] as string)
     const toolboxAttr = (props['dataToolbox'] as string) || (props['data-toolbox'] as string)
+    const lockedAttr = (props['dataLocked'] as string) || (props['data-locked'] as string)
 
     // Parse multi-file data if present, otherwise fall back to single-file initialCode
     let initialFiles: { name: string; content: string }[] | undefined
@@ -676,6 +678,7 @@ export function createMarkdownComponents(
             karaCodeWidth={karaCodeWidthAttr ? Math.min(90, Math.max(10, parseInt(karaCodeWidthAttr, 10) || 50)) : undefined}
             karaTile={karaTileAttr ? parseInt(karaTileAttr, 10) || undefined : undefined}
             toolbox={language === 'python' ? parseToolboxName(toolboxAttr) : undefined}
+            lockedLines={parseLockedLines(lockedAttr)}
           />
         </DeferredMount>
         </EditorPrintFrame>

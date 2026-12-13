@@ -109,6 +109,7 @@ Other language identifiers (java, cpp, go, rust, php, css, json, yaml, xml, …)
 - \`assets="a.csv,b.png"\` - Teacher-attached read-only files (resolved from skript file storage) the student's code can open, e.g. \`pd.read_csv('a.csv')\`. Python only.
 - \`allow-upload\` / \`accept="image/*,.csv"\` - Lets the student upload their own file into the editor (in-browser only, never sent to the server); \`accept\` restricts the file picker by MIME type/extension. Python only.
 - \`toolbox="befehle.py"\` - Pinned toolbox tab (cube icon, cannot be closed or renamed) bound to the skript-scoped file of that name: every editor in the skript with the same \`toolbox\` edits the same file, and any Python editor can \`from befehle import *\`. The file is created (\`# Ihre Werkzeugkiste\`) on the student's first edit; until then an import fails with ModuleNotFoundError, AURORA shows \`error.module\` and the tab flashes. Per student, on-device for anonymous visitors, synced when logged in. Works with \`single\` (the tab row then shows main + toolbox). Python only.
+- \`locked="1,4-6"\` - Lines of the starter code the student cannot edit (1-based, comma-separated, ranges allowed). They stay part of the program and run normally; shown with a grey background. Locks follow the line when students add lines above it. First file only.
 - \`db="database.db"\` - For SQL: specify database file
 - \`solution="SELECT ..."\` - For SQL: expected solution query. Enables automatic pass/fail verification after each run. Multi-line solutions use \`\\n\` literals: \`solution="SELECT a, b\\nFROM t"\`
 - \`schema-image="name"\` - For SQL: override the auto-generated ER diagram with a specific Excalidraw/image asset instead of deriving it from \`db\`
@@ -1092,7 +1093,7 @@ export function getCondensedSyntaxReference(): string {
   - Margin box: \`> [!type|margin] Title\` (right page margin, level with the next block); wheel-of-science steps model/predict/test/generalize (de: modell/vorhersagen/prüfen/verallgemeinern), e.g. \`> [!vorhersagen|margin]\`
   - WRONG: \`> [!tip]\\n> **Title**\` - NEVER put title on new line!
 
-**Code Editors:** \`\`\`language editor [single] [exam] [output-only] [id="x"] [file="name.py"] [assets="a.csv,b.png"] [allow-upload] [accept="..."] [toolbox="befehle.py"] [db="file.db"] [solution="SELECT ..."] [schema-image="name"] [height="500"]\`\`\` — \`output-only\` auto-runs on load and shows just the output/plot (collapsed code, expandable); great for matplotlib figures.
+**Code Editors:** \`\`\`language editor [single] [exam] [output-only] [id="x"] [file="name.py"] [assets="a.csv,b.png"] [allow-upload] [accept="..."] [toolbox="befehle.py"] [locked="1,4-6"] [db="file.db"] [solution="SELECT ..."] [schema-image="name"] [height="500"]\`\`\` — \`output-only\` auto-runs on load and shows just the output/plot (collapsed code, expandable); great for matplotlib figures.
   - Executable: python, javascript, sql, html. Other language IDs only get syntax highlighting.
   - \`html editor\` is special: split view with a sandboxed iframe live-preview (\`allow-scripts allow-modals allow-forms\`, no \`allow-same-origin\`). No exam/python-check pairing.
   - \`single\`: hides file tabs (single-file mode).
@@ -1101,6 +1102,7 @@ export function getCondensedSyntaxReference(): string {
   - \`file="name.py"\`: repeat the fence with the same \`id\` and a different \`file=\` to merge into one multi-tab editor (Python/JS/SQL only, not HTML yet).
   - \`assets="a.csv,b.png"\` / \`allow-upload\` + \`accept="..."\`: teacher-attached read-only files, or let the student upload their own (Python only).
   - \`toolbox="befehle.py"\`: pinned tab for a skript-wide student file (created on first edit), importable from every Python editor of the skript (\`from befehle import *\`).
+  - \`locked="1,4-6"\`: starter lines students can't edit but that still run (e.g. the given input line of a fix-the-bug exercise).
   - \`solution="SELECT ..."\`: SQL only — shows pass/fail after each run. Multi-line: use \`\\n\` literals inside the quotes. \`schema-image="name"\` overrides the auto-generated ER diagram.
   - \`height="500"\`: pixel height of the editor (any language); for HTML this is the editor + preview pane total (default 400).
 

@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom'
 import { useTheme } from 'next-themes'
 import { EditorView, keymap, highlightWhitespace } from '@codemirror/view'
 import { expandIndentTabs, pythonIndentTabs } from '@/lib/code-editor/indent-tabs'
+import { lockedLines, lockedLineTexts } from '@/lib/code-editor/locked-lines'
 import { EditorState, Annotation, Compartment, Prec } from '@codemirror/state'
 import { indentUnit } from '@codemirror/language'
 import { indentWithTab, undo } from '@codemirror/commands'
@@ -174,6 +175,9 @@ interface CodeEditorProps {
   // always shown as a tab, created in the skript's python-imports record on
   // first edit. Validated by parseToolboxName (file-scopes.ts).
   toolbox?: string
+  // Starter lines the student can't edit (markdown `locked="1,4-6"`, 1-based).
+  // First file only; found in saved code by content. See locked-lines.ts.
+  lockedLines?: number[]
 }
 
 /** One stage of a staged Python check (see CodeEditorProps.checkStages). */
@@ -353,6 +357,7 @@ export const CodeEditor = memo(function CodeEditor({
   karaCodeWidth,
   toolbox,
   karaAssets,
+  lockedLines: lockedLineNumbers,
 }: CodeEditorProps) {
   // Site scoping: every direct user-data service call passes the site this
   // editor renders on (constant for its lifetime) instead of relying on the
@@ -2443,6 +2448,10 @@ export const CodeEditor = memo(function CodeEditor({
       // save/checkpoint paths are gated on isViewingSnapshot, and switching
       // snapshot/student re-applies the stored payload, discarding the tweak).
       readOnlyCompartment.current.of([]),
+      // Locked starter lines (first file only).
+      activeFileIndex === 0 && lockedLineNumbers?.length
+        ? lockedLines(lockedLineTexts(initialCode, lockedLineNumbers))
+        : [],
     ]
 
     // Add Python autocomplete for Python files
