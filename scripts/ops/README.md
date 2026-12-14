@@ -96,6 +96,11 @@ for ~30 s, and `kamal rollback` runs old code against the new schema).
   checks `eduskript-backup` (daily), `eduskript-files-backup` (daily, see below), `eduskript-health` (hourly) and `eduskript-cron` (daily app cron, `CRON_SECRET` + `CRON_HEARTBEAT_URL` also in that file). Ping URLs
   are in `/etc/eduskript-ops.env` on the VPS (`BACKUP_HEARTBEAT_URL`,
   `HEALTH_HEARTBEAT_URL`). Alerts go to the project's email integration.
+- External uptime monitor: UptimeRobot (free plan, dashboard.uptimerobot.com)
+  checks `https://eduskript.org/api/health?db=1` every 5 min from North America
+  (through DNS, Caddy, TLS and the DB) and alerts contact "CH". Free plan: no
+  domain/SSL expiry alerts. The checks above only run on the VPS itself; this
+  is the only one that sees the site from outside.
 - Timers are installed by `install-ops.sh` (see its header).
 
 ## Backups (object storage)

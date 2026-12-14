@@ -7,6 +7,7 @@
 #     WAL until the disk is full)
 #   - newest pgBackRest backup younger than 26 h
 #   - last successful object storage backup (files-backup.sh) younger than 26 h
+#   - no reboot pending for more than 26 h (nightly auto-reboot failed)
 # Every ping carries a one-line body with the time in UTC and Swiss local
 # time (Healthchecks.io shows it as the ping body).
 set -uo pipefail
@@ -39,6 +40,13 @@ newest=$(docker exec -u postgres eduskript-db pgbackrest --stanza=eduskript --ou
   || fail "pgbackrest info"
 age=$(( $(date +%s) - newest ))
 [ "$age" -lt 93600 ] || fail "newest backup ${age}s old"
+
+# unattended-upgrades reboots at 02:30 when needed; a flag older than 26 h
+# means that reboot did not happen.
+if [ -f /var/run/reboot-required ]; then
+  reboot_age=$(( $(date +%s) - $(stat -c %Y /var/run/reboot-required) ))
+  [ "$reboot_age" -lt 93600 ] || fail "reboot pending $(( reboot_age / 3600 ))h"
+fi
 
 files_ok=$(cat /var/lib/eduskript/files-backup.ok 2>/dev/null || echo 0)
 files_age=$(( $(date +%s) - files_ok ))
