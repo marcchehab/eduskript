@@ -774,6 +774,30 @@ vline x=-1 dashed
 
 A fence with only a window and \`grid\` gives an empty coordinate system to draw on.`)
 
+  // Vega-Lite data charts
+  sections.push(`## Data Charts (Vega-Lite)
+
+Use a \`\`\`vega-lite\`\`\` code fence with a Vega-Lite JSON spec for bar, line, scatter, area or other data charts. Drawn in the browser as interactive SVG (hover tooltips), light/dark aware; a spec without a top-level \`width\` fills the column.
+
+\`\`\`markdown
+\`\`\`vega-lite
+{
+  "data": {"values": [{"jahr": 2000, "mio": 7.2}, {"jahr": 2010, "mio": 7.9}, {"jahr": 2020, "mio": 8.7}]},
+  "mark": {"type": "bar", "tooltip": true},
+  "encoding": {
+    "x": {"field": "jahr", "type": "ordinal"},
+    "y": {"field": "mio", "type": "quantitative", "title": "Bevölkerung (Mio.)"}
+  }
+}
+\`\`\`
+\`\`\`
+
+- Body must be strict JSON (double quotes, no comments, no trailing commas).
+- **Data files:** \`"data": {"url": "name.csv"}\` loads a .csv / .tsv / .json file uploaded to the skript (matched by name, a folder path is reduced to the file name). Absolute \`https:\` URLs are fetched as-is.
+- **Spec in a file (Obsidian "Agate" syntax):** \`\`\`agate\`\`\` with one line \`spec: chart.vl.json\` loads the spec from that skript file. \`\`\`agate\`\`\` with a JSON body works like \`\`\`vega-lite\`\`\`.
+- Do not hard-code dark-only or light-only colours for text/axes; the theme sets them. Pick series colours that read on both backgrounds.
+- Limits: client-side only, so \`<ai-feedback>\` does NOT see the chart (use \`\`\`plot\`\`\` for graph tasks students draw on); invalid JSON or a missing file shows an error box in place of the chart.`)
+
   // Structural formulas
   sections.push(`## Structural Formulas (Chemistry)
 
@@ -1197,6 +1221,8 @@ export function getCondensedSyntaxReference(): string {
 **Ping:** \`<ping [host="wairualodge.co.nz"] [count="4"] [os="linux|macos|windows"] />\` — interactive terminal; students type \`ping [-c N] host\`. Server-side TCP connect (not ICMP; works where school wifi blocks ICMP). RTT/IP/loss are real; \`host\` auto-runs a demo; requires login; private addresses blocked; top-right button switches OS style.
 
 **Mermaid:** \`\`\`mermaid fenced code block — renders natively, theme-aware.
+
+**Data charts:** \`\`\`vega-lite fenced block with a Vega-Lite JSON spec (strict JSON) — interactive SVG with tooltips, theme-aware, column width unless the spec sets \`width\`. \`"data": {"url": "x.csv"}\` loads an uploaded skript file (.csv/.tsv/.json). Obsidian Agate form: \`\`\`agate with \`spec: chart.vl.json\` (spec from a skript file) or a JSON body. Client-side only: not seen by \`<ai-feedback>\`.
 
 **Structural formulas:** \`<molecule smiles="CC(=O)Oc1ccccc1C(=O)O" [name="Aspirin"] [width="420"] [height="300"] />\` — chemistry structural formula from SMILES (\`CCO\` ethanol, \`O\` water), server-rendered as an \`<img>\`, so pens and \`<ai-feedback>\` work on it.
 

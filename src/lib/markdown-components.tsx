@@ -8,7 +8,7 @@
 import React, { type ComponentType, type CSSProperties, type ReactNode, Children, isValidElement } from 'react'
 import Image from 'next/image'
 import type { SkriptFilesData } from './skript-files'
-import { resolveFile, resolveUrl, resolveExcalidraw } from './skript-files'
+import { resolveFile, resolveUrl, resolveExcalidraw, cacheBustedUrl } from './skript-files'
 import { CodeEditor } from '@/components/public/code-editor'
 import { TaskListItem } from '@/components/markdown/task-list-item'
 import { parseLockedLines } from '@/lib/code-editor/locked-lines'
@@ -61,6 +61,8 @@ import { PricingTable } from '@/components/markdown/pricing-table'
 import { PingTerminal } from '@/components/markdown/ping-terminal'
 import { MermaidDiagram } from '@/components/markdown/mermaid-diagram'
 import { FunctionPlot } from '@/components/markdown/function-plot'
+import { VegaLiteChart } from '@/components/markdown/vega-lite-chart'
+import { vegaDataFiles } from '@/lib/vega-lite'
 import { TikzServerFigure } from '@/components/markdown/tikz-image'
 import { TikzFigureClient } from '@/components/markdown/tikz-figure.client'
 import { TIKZ_PREAMBLE_FILE } from '@/lib/tikz/document'
@@ -1136,6 +1138,20 @@ export function createMarkdownComponents(
     'function-plot': (props: { 'data-spec'?: string; dataSpec?: string }) => (
       <FunctionPlot spec={props['data-spec'] ?? props.dataSpec ?? ''} />
     ),
+    // ```vega-lite fence, or ```agate (inline JSON or `spec: file.vl.json`); vega loads
+    // on demand in the component. parse5 already decoded the attributes. Relative
+    // `data.url` entries resolve against the skript's csv/tsv/json files: an inline
+    // spec gets the ones its text names, a spec file (fetched later) gets all of
+    // them. URLs are cache-busted (cacheBustedUrl). O(files) per chart.
+    'vega-lite-chart': (props: { 'data-spec'?: string; dataSpec?: string; 'data-src'?: string; dataSrc?: string }) => {
+      const src = props['data-src'] ?? props.dataSrc
+      if (!src) {
+        const spec = props['data-spec'] ?? props.dataSpec ?? ''
+        return <VegaLiteChart spec={spec} dataFiles={vegaDataFiles(files, spec)} />
+      }
+      const file = resolveFile(files, src) ?? resolveFile(files, src.split('/').pop() ?? src)
+      return <VegaLiteChart spec="" srcUrl={file && cacheBustedUrl(file)} srcName={src} dataFiles={vegaDataFiles(files)} />
+    },
     'tikz-figure': (props: { 'data-source'?: string; dataSource?: string }) => {
       const source = props['data-source'] ?? props.dataSource ?? ''
       if (tikzRender) return <TikzServerFigure source={source} render={tikzRender} />

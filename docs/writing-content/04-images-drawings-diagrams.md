@@ -107,6 +107,41 @@ Most teachers don't hand-write Mermaid syntax. Describe the diagram you want to 
 
 ---
 
+## Data charts (Vega-Lite)
+
+For bar, line, scatter or area charts from data, write a [Vega-Lite](https://vega.github.io/vega-lite/) spec in a ` ```vega-lite ` block. The chart follows light/dark mode, fills the column width (unless the spec sets `width`) and shows tooltips on hover:
+
+````markdown
+```vega-lite
+{
+  "data": {"values": [
+    {"year": 2000, "people": 7.2}, {"year": 2010, "people": 7.9}, {"year": 2020, "people": 8.7}
+  ]},
+  "mark": {"type": "line", "point": true, "tooltip": true},
+  "encoding": {
+    "x": {"field": "year", "type": "ordinal"},
+    "y": {"field": "people", "type": "quantitative", "title": "Population (millions)"}
+  }
+}
+```
+````
+
+**Data from a file.** Upload a `.csv`, `.tsv` or `.json` file to the skript and point `data.url` at its name — `{"data": {"url": "population.csv"}}`. A folder path like `data/population.csv` also works (the file name is what counts).
+
+**Spec in a file (Obsidian Agate).** Keep the whole spec in an uploaded `.vl.json` file and reference it with an ` ```agate ` block — the same syntax the Obsidian *Agate* plugin uses, so notes written there render unchanged:
+
+````markdown
+```agate
+spec: population.vl.json
+```
+````
+
+An ` ```agate ` block may also hold the JSON spec directly, like ` ```vega-lite `. Re-uploading the spec or data file shows the new version.
+
+Limits: the chart is drawn in the browser, so it appears a moment after the page and is not picked up by `<ai-feedback>` (use ` ```plot ` or an image for "draw on the graph" tasks). In print it shows once it has loaded. Errors (invalid JSON, a file that isn't in the skript) are shown in place of the chart.
+
+---
+
 ## Theme-aware named colors
 
 Markdown colors are a usability trap — `#00BFFF` looks great on white and disappears on black. Eduskript ships a curated **color palette** where each named color has separate light-mode and dark-mode values, picked for legibility in both.
@@ -182,6 +217,7 @@ For videos, see the **Video** chapter — they’re handled separately (encoded 
 | Theme-aware Excalidraw diagram | `![Caption](mydiagram.excalidraw)` |
 | AI-drafted Excalidraw diagram | Excalidraw toolbar button → describe it in the prompt |
 | Mermaid diagram | ` ```mermaid ` fenced code block, or ask AI Edit to write one |
+| Data chart (Vega-Lite) | ` ```vega-lite ` block with a JSON spec, or ` ```agate ` with `spec: chart.vl.json` |
 | Hand-drawn sketch (auto-invert dark) | `<image src="sketch.png" invert />` |
 | Inline themed text color | `<span class="es-color-cyan">text</span>` |
 | Inline themed highlight | `<span class="es-bg-yellow">text</span>` |

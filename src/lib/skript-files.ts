@@ -110,6 +110,23 @@ export function skriptFileNames(files: SkriptFilesData): string[] {
   return [...Object.keys(files.files), ...Object.keys(files.videos)]
 }
 
+/**
+ * The file URL with `?v=<updatedAt ms>` appended, so a re-uploaded file is not
+ * served from the browser cache. Only has an effect where `updatedAt` is known:
+ * the CSR file list (/api/upload, dashboard preview). The SSR list
+ * (skript-files.server.ts) carries no `updatedAt`; there the URL is already
+ * content-addressed (S3 key = hash), so new content means a new URL. The
+ * remaining gap: a hash-less legacy file falls back to `/api/files/{id}`, whose
+ * redirect is cached as immutable — stale on SSR after an overwrite.
+ */
+export function cacheBustedUrl(file: SkriptFile): string {
+  if (!file.updatedAt) return file.url
+  const t = new Date(file.updatedAt).getTime()
+  if (Number.isNaN(t)) return file.url
+  const separator = file.url.includes('?') ? '&' : '?'
+  return `${file.url}${separator}v=${t}`
+}
+
 /** Resolve Excalidraw light/dark SVG variants */
 export function resolveExcalidraw(files: SkriptFilesData, filename: string): { lightUrl: string; darkUrl: string } | undefined {
   // Normalize filename - remove .excalidraw or .excalidraw.md extension
@@ -120,15 +137,9 @@ export function resolveExcalidraw(files: SkriptFilesData, filename: string): { l
   const darkFile = resolveFile(files, `${baseName}.excalidraw.dark.svg`)
 
   if (lightFile && darkFile) {
-    // Cache-busting parameter based on updatedAt to ensure fresh content after re-export
-    const addCacheBust = (file: SkriptFile) => {
-      if (!file.updatedAt) return file.url
-      const separator = file.url.includes('?') ? '&' : '?'
-      return `${file.url}${separator}v=${new Date(file.updatedAt).getTime()}`
-    }
     return {
-      lightUrl: addCacheBust(lightFile),
-      darkUrl: addCacheBust(darkFile),
+      lightUrl: cacheBustedUrl(lightFile),
+      darkUrl: cacheBustedUrl(darkFile),
     }
   }
 

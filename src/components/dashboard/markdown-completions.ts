@@ -467,6 +467,8 @@ const FENCE_KINDS: Completion[] = [
   { label: 'plot', type: 'keyword', info: 'Function plot from one entry per line', boost: 1 },
   { label: 'mermaid', type: 'keyword', info: 'Mermaid diagram', boost: 1 },
   { label: 'tikz', type: 'keyword', info: 'TikZ picture, rendered on the server', boost: 1 },
+  { label: 'vega-lite', type: 'keyword', info: 'Data chart from a Vega-Lite JSON spec', boost: 1 },
+  { label: 'agate', type: 'keyword', info: 'Vega-Lite chart, Obsidian Agate form: spec: chart.vl.json', boost: 1 },
   { label: 'expected', type: 'keyword', info: 'Expected output inside a <question type="text">' },
   ...['python', 'javascript', 'typescript', 'sql', 'html', 'css', 'json', 'yaml', 'java', 'cpp', 'rust', 'go', 'php', 'bash', 'markdown']
     .map((lang) => ({ label: lang, type: 'keyword', info: 'Syntax highlighting only' })),
@@ -536,6 +538,7 @@ const BLOCK_SNIPPETS: Completion[] = [
   { label: '```plot', type: 'keyword', info: 'Function plot', apply: '```plot\nx: -5..5\ngrid\nf(x) = x^2\n```' },
   { label: '```mermaid', type: 'keyword', info: 'Diagram from text', apply: '```mermaid\nflowchart TD\n    A --> B\n```' },
   { label: '```tikz', type: 'keyword', info: 'TikZ picture', apply: '```tikz\n\\begin{tikzpicture}\n  \\draw[->] (0,0) -- (2,1);\n\\end{tikzpicture}\n```' },
+  { label: '```vega-lite', type: 'keyword', info: 'Data chart (Vega-Lite)', apply: '```vega-lite\n{\n  "data": {"values": [{"x": "A", "y": 3}, {"x": "B", "y": 5}]},\n  "mark": {"type": "bar", "tooltip": true},\n  "encoding": {\n    "x": {"field": "x", "type": "nominal"},\n    "y": {"field": "y", "type": "quantitative"}\n  }\n}\n```' },
   { label: '> [!note]', type: 'keyword', info: 'Callout', apply: '> [!note] ' },
   { label: '$$', type: 'keyword', info: 'Display math', apply: '$$\n\n$$' },
 ]
@@ -799,7 +802,7 @@ function fenceInfoCompletions(context: CompletionContext, info: string): Complet
           ...EDITOR_FLAGS.filter(f => f.label !== 'editor' && (lang === 'python' || !pythonOnly.has(f.label))),
         ]
       : [EDITOR_FLAGS[0], ...CODE_BLOCK_FLAGS]
-  } else if (lang === 'plot' || lang === 'mermaid' || lang === 'tikz' || lang === 'expected') return null
+  } else if (lang === 'plot' || lang === 'mermaid' || lang === 'tikz' || lang === 'vega-lite' || lang === 'agate' || lang === 'expected') return null
   else flags = CODE_BLOCK_FLAGS
 
   // Don't offer what's already on the line.

@@ -107,6 +107,41 @@ Die meisten Lehrpersonen schreiben Mermaid-Syntax nicht von Hand. Beschreibe dem
 
 ---
 
+## Datendiagramme (Vega-Lite)
+
+Für Balken-, Linien-, Streu- oder Flächendiagramme aus Daten schreibst du eine [Vega-Lite](https://vega.github.io/vega-lite/)-Spezifikation in einen ` ```vega-lite `-Block. Das Diagramm folgt dem Hell-/Dunkelmodus, füllt die Spaltenbreite (ausser die Spezifikation setzt `width`) und zeigt beim Überfahren Tooltips:
+
+````markdown
+```vega-lite
+{
+  "data": {"values": [
+    {"jahr": 2000, "personen": 7.2}, {"jahr": 2010, "personen": 7.9}, {"jahr": 2020, "personen": 8.7}
+  ]},
+  "mark": {"type": "line", "point": true, "tooltip": true},
+  "encoding": {
+    "x": {"field": "jahr", "type": "ordinal"},
+    "y": {"field": "personen", "type": "quantitative", "title": "Bevölkerung (Mio.)"}
+  }
+}
+```
+````
+
+**Daten aus einer Datei.** Lade eine `.csv`-, `.tsv`- oder `.json`-Datei ins Skript hoch und verweise mit `data.url` auf ihren Namen — `{"data": {"url": "bevoelkerung.csv"}}`. Ein Ordnerpfad wie `daten/bevoelkerung.csv` geht auch (es zählt der Dateiname).
+
+**Spezifikation in einer Datei (Obsidian Agate).** Lege die ganze Spezifikation in eine hochgeladene `.vl.json`-Datei und verweise mit einem ` ```agate `-Block darauf — dieselbe Syntax wie das Obsidian-Plugin *Agate*, so dass dort geschriebene Notizen unverändert funktionieren:
+
+````markdown
+```agate
+spec: bevoelkerung.vl.json
+```
+````
+
+Ein ` ```agate `-Block darf die JSON-Spezifikation auch direkt enthalten, wie ` ```vega-lite `. Lädst du Spezifikation oder Daten neu hoch, erscheint die neue Version.
+
+Grenzen: Das Diagramm wird im Browser gezeichnet, erscheint also einen Moment nach der Seite und wird von `<ai-feedback>` nicht erfasst (für «zeichne in den Graphen»-Aufgaben ` ```plot ` oder ein Bild verwenden). Im Druck erscheint es, sobald es geladen ist. Fehler (ungültiges JSON, eine Datei, die nicht im Skript liegt) werden anstelle des Diagramms angezeigt.
+
+---
+
 ## Themenabhängige benannte Farben
 
 Farben in Markdown sind eine Usability-Falle — `#00BFFF` sieht auf Weiss toll aus und verschwindet auf Schwarz. Eduskript liefert eine kuratierte **Farbpalette**, in der jede benannte Farbe eigene Werte für Hell- und Dunkelmodus hat, gewählt für Lesbarkeit in beiden.
@@ -182,6 +217,7 @@ Für Videos siehe das Kapitel **Video** — sie werden separat abgewickelt (aufb
 | Themenabhängiges Excalidraw-Diagramm | `![Caption](mydiagram.excalidraw)` |
 | KI-entworfenes Excalidraw-Diagramm | Excalidraw-Button in der Symbolleiste → im Prompt beschreiben |
 | Mermaid-Diagramm | ` ```mermaid `-Code-Block, oder AI Edit bitten, einen zu schreiben |
+| Datendiagramm (Vega-Lite) | ` ```vega-lite `-Block mit JSON-Spezifikation, oder ` ```agate ` mit `spec: diagramm.vl.json` |
 | Handgezeichnete Skizze (automatisch invertiert im Dunkelmodus) | `<image src="sketch.png" invert />` |
 | Inline-Textfarbe, themenabhängig | `<span class="es-color-cyan">text</span>` |
 | Inline-Hervorhebung, themenabhängig | `<span class="es-bg-yellow">text</span>` |

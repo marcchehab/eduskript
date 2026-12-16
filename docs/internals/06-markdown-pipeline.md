@@ -261,6 +261,32 @@ toggled with `dark:hidden` / `hidden dark:block` like Excalidraw. Notes:
   "jump larger than the plot height + sign flip", then bisects toward the sign change. A single
   probe misreads `tan` whenever the pole sits near one end of a sample interval.
 
+## Vega-Lite charts (```vega-lite, ```agate)
+
+`remarkVegaLite` (`src/lib/remark-plugins/vega-lite.ts`, before `remarkPlot`) turns a
+```` ```vega-lite ```` fence (JSON body) into `<vega-lite-chart data-spec="…">`, and an
+```` ```agate ```` fence (Obsidian Agate plugin syntax) into the same element — with `data-spec`
+for a JSON body, or `data-src="name.vl.json"` for a `spec: name.vl.json` line. Walks every
+container. `vega-lite-chart` is in `VERBATIM_TAGS` (body is not markdown) and allow-listed in
+`sanitizeSchema` with `data-spec` / `data-src`.
+
+- `markdown-components.tsx` resolves `data-src` against the skript files (full name, then
+  basename) and passes a name → URL map of the skript's csv/tsv/json files (`vegaDataFiles`,
+  `src/lib/vega-lite.ts`; an inline spec only gets the files its text names). URLs go through
+  `cacheBustedUrl` (`skript-files.ts`, `?v=<updatedAt>`), which only bites in the CSR file list
+  (dashboard preview); SSR URLs are content-addressed S3 keys, so a re-upload already yields a
+  new URL.
+- `components/markdown/vega-lite-chart.tsx` (client) fetches the spec file, rewrites relative
+  `data.url` (`resolveDataUrls`; unknown names → error box instead of a 404 fetch), adds
+  container width (`withContainerWidth`), then `import('vega-embed')` with `ast: true`
+  (vega-interpreter, no `new Function` on author expressions), SVG renderer, `dark` theme in
+  dark mode, and its own tooltip (deferred hide: vega-tooltip blinked between adjacent marks).
+- Bundle: vega/vega-lite/vega-embed are only reachable through that dynamic import; pages
+  without a chart load none of it (2026-12 build: no client-reference manifest lists the vega
+  chunks as entry files; ~875 KB min / ~297 KB gzip over three async chunks).
+- Not SSR-rendered: no `<img>`, so `<ai-feedback>` cannot see it, and print shows it only once
+  loaded. Use ```` ```plot ```` for figures students draw on.
+
 ## GFM footnotes
 
 Footnotes come from `remarkGfm` + `remark-rehype`'s footnote handler. Two things
