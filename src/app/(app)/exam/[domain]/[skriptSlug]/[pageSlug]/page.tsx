@@ -375,6 +375,10 @@ export default async function ExamPage({ params, searchParams }: PageProps) {
       // the author (same as normal pages). On normal routes the layout derives
       // pageId from siteStructure; the /exam route passes it explicitly.
       pageId={page.id}
+      // A student in SEB gets no site navigation: the sidebar links lead to
+      // every other page of the site, and the SEB config has no URL filter.
+      // Non-SEB assignments keep it.
+      hideSidebar={!isTeacherAuthor && (isExamStudent || isSEBRequest(headersList)) ? true : undefined}
       // Non-SEB assessments (assignments) have no ExamHeader bar: Hand in sits
       // in the floating page controls, top right, visible at any scroll.
       pageControlsStart={isExamTaker ? (
