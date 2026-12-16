@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
-import { ChevronDown, ChevronUp, Check, X, Minus, Clock } from 'lucide-react'
+import { ChevronDown, ChevronUp, Check, X, Minus, Clock, Trophy } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useRealtimeEvents } from '@/hooks/use-realtime-events'
 import { useCurrentSite } from '@/contexts/current-site-context'
@@ -381,7 +381,12 @@ export function QuizProgressBar({
   // (predict-output). Number/range and free text have no answer key here, so
   // the bar just shows "answered".
   const isRatioType = questionType === 'text' || questionType === 'match' || questionType === 'order' || questionType === 'cloze'
-  const showCorrectness = isChoiceQuestion || (isRatioType && autoCheck)
+  // Poll: a choice question without a correct answer. Shows the votes per
+  // option instead of right/wrong; the option(s) with the most votes win.
+  const isPoll = isChoiceQuestion && correctIndices.length === 0
+  const showCorrectness = (isChoiceQuestion && !isPoll) || (isRatioType && autoCheck)
+  const votes = options.map((_, i) => responses.filter(r => r.data?.isSubmitted && r.data.selected?.includes(i)).length)
+  const maxVotes = Math.max(0, ...votes)
 
   // Format answer for display
   const formatAnswer = (response: QuizResponseItem) => {
@@ -487,6 +492,7 @@ export function QuizProgressBar({
       return <Check className="h-4 w-4 text-blue-500" />
     }
 
+    if (isPoll) return <Check className="h-4 w-4 text-blue-500" />
     if (response.isCorrect) {
       return <Check className="h-4 w-4 text-green-500" />
     }
@@ -534,21 +540,45 @@ export function QuizProgressBar({
           )}
         </div>
 
+        {isPoll && options.length > 0 && (
+          <div className="mb-3 space-y-1.5">
+            {options.map((label, i) => {
+              const win = maxVotes > 0 && votes[i] === maxVotes
+              return (
+                <div key={i} className="flex items-center gap-2 text-sm">
+                  <span className={cn('w-40 shrink-0 truncate', win ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{label}</span>
+                  <div className="h-4 flex-1 rounded bg-muted overflow-hidden">
+                    <div
+                      className={cn('h-full rounded transition-all duration-500', win ? 'bg-amber-500' : 'bg-primary/50')}
+                      style={{ width: `${maxVotes ? (votes[i] / maxVotes) * 100 : 0}%` }}
+                    />
+                  </div>
+                  <span className="w-6 text-right tabular-nums">{votes[i]}</span>
+                  <Trophy className={cn('h-4 w-4 shrink-0 text-amber-500', !win && 'invisible')} />
+                </div>
+              )
+            })}
+          </div>
+        )}
+
         {/* Stacked progress bar */}
         <div className="h-2 bg-muted rounded-full overflow-hidden flex">
-          {correctWidth > 0 && (
+          {isPoll && progressPercent > 0 && (
+            <div className="bg-blue-500 transition-all duration-300" style={{ width: `${progressPercent}%` }} />
+          )}
+          {!isPoll && correctWidth > 0 && (
             <div
               className="bg-green-500 transition-all duration-300"
               style={{ width: `${correctWidth}%` }}
             />
           )}
-          {partialWidth > 0 && (
+          {!isPoll && partialWidth > 0 && (
             <div
               className="bg-yellow-500 transition-all duration-300"
               style={{ width: `${partialWidth}%` }}
             />
           )}
-          {wrongWidth > 0 && (
+          {!isPoll && wrongWidth > 0 && (
             <div
               className="bg-red-500 transition-all duration-300"
               style={{ width: `${wrongWidth}%` }}
@@ -596,7 +626,7 @@ export function QuizProgressBar({
                   const bSubmitted = b.data?.isSubmitted ? 1 : 0
                   if (aSubmitted !== bSubmitted) return bSubmitted - aSubmitted
 
-                  if (isChoiceQuestion) {
+                  if (isChoiceQuestion && !isPoll) {
                     const aScore = a.isCorrect ? 3 : a.isPartiallyCorrect ? 2 : 1
                     const bScore = b.isCorrect ? 3 : b.isPartiallyCorrect ? 2 : 1
                     return bScore - aScore
