@@ -223,7 +223,7 @@ export default async function ExamPage({ params, searchParams }: PageProps) {
   // review — the student is just looking at their graded exam, not taking it).
   if (requiresSEB(examSettings) && !isTeacherAuthor && !isReturnedReview && !authenticatedViaToken && !authenticatedViaExamSession) {
     if (!isSEBRequest(headersList)) {
-      return <SEBRequiredPage pageTitle={page.title} pageId={page.id} />
+      return <SEBRequiredPage pageTitle={page.title} pageId={page.id} siteId={siteId} />
     }
   }
 

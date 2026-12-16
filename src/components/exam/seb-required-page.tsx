@@ -11,6 +11,13 @@ import { withSite } from '@/lib/site-scope-client'
 interface SEBRequiredPageProps {
   pageTitle: string
   pageId: string // Page ID for generating config link
+  /**
+   * Site the exam runs on. Passed explicitly: the exam route returns this page
+   * before its CurrentSiteProvider mounts, so withSite() alone found no site,
+   * the sebs:// link carried siteId='' and seb-config answered 400 JSON, which
+   * SEB reports as "configuration resource not supported".
+   */
+  siteId: string
 }
 
 /**
@@ -18,7 +25,8 @@ interface SEBRequiredPageProps {
  */
 export function SEBRequiredPage({
   pageTitle,
-  pageId
+  pageId,
+  siteId,
 }: SEBRequiredPageProps) {
   const [isInSEB, setIsInSEB] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
@@ -34,7 +42,7 @@ export function SEBRequiredPage({
   const handleOpenSEB = async () => {
     setIsLoading(true)
     try {
-      const response = await fetch(withSite(`/api/exams/${pageId}/download-link`))
+      const response = await fetch(withSite(`/api/exams/${pageId}/download-link`, siteId))
       if (!response.ok) {
         throw new Error('Failed to generate download link')
       }
