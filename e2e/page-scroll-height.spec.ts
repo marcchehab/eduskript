@@ -59,7 +59,12 @@ test('a stroke in a low section does not inflate the page scroll height', async 
     'drawing a stroke must not grow the layout scroll height',
   ).toBeLessThan(40)
   // And the scrollable area still ends at the paper (no phantom scroll below).
-  expect(after.scrollHeight - after.scaledPaperHeight).toBeLessThan(60)
+  // Measured against the state before drawing: since 69692169 (2026-05-25,
+  // a day after this test) #paper has an intended 8rem margin-bottom
+  // (globals.css .paper-responsive), so the absolute gap is ~128 px.
+  expect(
+    (after.scrollHeight - after.scaledPaperHeight) - (before.scrollHeight - before.scaledPaperHeight),
+  ).toBeLessThan(60)
 })
 
 test('page scroll height stays correct under zoom', async ({ page }) => {

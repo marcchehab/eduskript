@@ -170,12 +170,23 @@ test('a new spacer stays after its block when the teacher inserts a section abov
   await open(page)
   await addSpacerBelowTarget(page)
 
-  // Re-anchor of the stroke below the spacer is persisted (autosave, no unload).
+  // The stroke must end up anchored to something BELOW the spacer, so it
+  // follows the spacer's height. Since paragraph anchors (cf254382,
+  // 2026-11-22) a stroke drawn on a paragraph is anchored to that paragraph
+  // (`p@h2-@erste#3`), which already lies below the spacer, so the add-time
+  // re-anchor to `spacer-<id>-end` (annotation-layer.tsx) leaves it alone.
+  // Before that, strokes were anchored to the heading above and had to be
+  // re-anchored (persisted by autosave, no unload). Either form is correct;
+  // the heading above is not.
   await expect
     .poll(async () => (await storedStrokes(STUDENT.email, scratch.id))[0]?.sectionId ?? '', { timeout: 10_000 })
-    .toMatch(/^spacer-.+-end$/)
+    .toMatch(/^(spacer-.+-end|p@h2-@erste#\d+)$/)
   const [row] = await spacerRows()
-  expect(row.data.spacers[0]).toMatchObject({ anchorSectionId: 'h2-@erste', anchorText: 'Target paragraph.' })
+  // Spacer anchor (spacer-anchor.ts): nearest data-section-id at or above
+  // its block, i.e. the target paragraph itself since paragraph anchors
+  // (cf254382), the heading before that.
+  expect(row.data.spacers[0]).toMatchObject({ anchorText: 'Target paragraph.' })
+  expect(row.data.spacers[0].anchorSectionId).toMatch(/^(h2-@erste|p@h2-@erste#\d+)$/)
 
   const below0 = await paragraphBox(page, 'Paragraph below the target.')
   const rel0 = (await allRenderedStrokeYs(page))[0] - below0.y

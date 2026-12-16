@@ -22,6 +22,13 @@ export const E2E_SKRIPT_SLUG = 'e2e-annotations'
 export const E2E_PAGE_SLUG = 'canvas'
 export const E2E_PAGE_PATH = `/${E2E_SITE_SLUG}/${E2E_SKRIPT_SLUG}/${E2E_PAGE_SLUG}`
 
+// SEB exam (e2e/seb-exam.spec.ts): kind "exam" always requires Safe Exam
+// Browser; unlockForAll skips the class/lobby setup.
+export const E2E_EXAM_PAGE_ID = 'e2e-page-exam'
+export const E2E_EXAM_PAGE_SLUG = 'exam'
+export const E2E_EXAM_PATH = `/exam/${E2E_SITE_SLUG}/${E2E_SKRIPT_SLUG}/${E2E_EXAM_PAGE_SLUG}`
+export const E2E_EXAM_MARKER = 'E2E exam question body'
+
 // Markdown chosen for reflow tests: Section Two strokes shift when the collapsed
 // callout in Section One is expanded; the editor + filler make the page scroll.
 // Exported so the content-edit test can prepend to it and restore it.
@@ -151,6 +158,21 @@ async function seed() {
         content: PAGE_CONTENT,
         order: 0,
         isPublished: true,
+        skriptId: skript.id,
+        authors: { create: { userId: user.id, permission: 'author' } },
+      },
+    })
+
+    await prisma.page.create({
+      data: {
+        id: E2E_EXAM_PAGE_ID,
+        title: 'E2E Exam',
+        slug: E2E_EXAM_PAGE_SLUG,
+        content: `# E2E Exam\n\n## Question 1\n\n${E2E_EXAM_MARKER}.\n`,
+        order: 1,
+        isPublished: true,
+        pageType: 'exam',
+        examSettings: { kind: 'exam', requireSEB: true, unlockForAll: true },
         skriptId: skript.id,
         authors: { create: { userId: user.id, permission: 'author' } },
       },
