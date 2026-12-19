@@ -29,6 +29,26 @@ export const E2E_EXAM_PAGE_SLUG = 'exam'
 export const E2E_EXAM_PATH = `/exam/${E2E_SITE_SLUG}/${E2E_SKRIPT_SLUG}/${E2E_EXAM_PAGE_SLUG}`
 export const E2E_EXAM_MARKER = 'E2E exam question body'
 
+// plugin.readFile (e2e/plugin-read-file.spec.ts): a plugin that reads a JSON
+// file of the skript and shows a value from it. The spec uploads the file.
+export const E2E_PLUGIN_PAGE_SLUG = 'plugin-file'
+export const E2E_PLUGIN_PAGE_PATH = `/${E2E_SITE_SLUG}/${E2E_SKRIPT_SLUG}/${E2E_PLUGIN_PAGE_SLUG}`
+export const E2E_PLUGIN_SLUG = 'readfile-test'
+export const E2E_PLUGIN_DATA_FILE = 'e2e-plugin-data.json'
+export const E2E_SKRIPT_ID = 'e2e-skript-0001'
+const PLUGIN_HTML = `<div id="out">loading</div><div id="missing">loading</div>
+<script>
+var plugin = eduskript.init();
+plugin.onReady(function () {
+  plugin.readFile('${E2E_PLUGIN_DATA_FILE}').then(function (r) {
+    document.getElementById('out').textContent = r.error ? 'ERROR ' + r.error : 'VALUE ' + JSON.parse(r.text).value + ' ' + r.contentType;
+  });
+  plugin.readFile('does-not-exist.json').then(function (r) {
+    document.getElementById('missing').textContent = r.error ? 'ERROR ' + r.error : 'UNEXPECTED';
+  });
+});
+</script>`
+
 // Markdown chosen for reflow tests: Section Two strokes shift when the collapsed
 // callout in Section One is expanded; the editor + filler make the page scroll.
 // Exported so the content-edit test can prepend to it and restore it.
@@ -101,7 +121,7 @@ async function seed() {
   const USER_ID = 'e2e-user-0001'
   const SITE_ID = 'e2e-site-0001'
   const COLLECTION_ID = 'e2e-collection-0001'
-  const SKRIPT_ID = 'e2e-skript-0001'
+  const SKRIPT_ID = E2E_SKRIPT_ID
   const PAGE_ID = 'e2e-page-canvas'
 
   try {
@@ -173,6 +193,22 @@ async function seed() {
         isPublished: true,
         pageType: 'exam',
         examSettings: { kind: 'exam', requireSEB: true, unlockForAll: true },
+        skriptId: skript.id,
+        authors: { create: { userId: user.id, permission: 'author' } },
+      },
+    })
+
+    await prisma.plugin.create({
+      data: { authorId: user.id, slug: E2E_PLUGIN_SLUG, name: 'readFile test', manifest: { defaultHeight: 120 }, entryHtml: PLUGIN_HTML },
+    })
+    await prisma.page.create({
+      data: {
+        id: 'e2e-page-plugin-file',
+        title: 'Plugin file',
+        slug: E2E_PLUGIN_PAGE_SLUG,
+        content: `# Plugin file\n\n<plugin src="${E2E_SITE_SLUG}/${E2E_PLUGIN_SLUG}" />\n`,
+        order: 2,
+        isPublished: true,
         skriptId: skript.id,
         authors: { create: { userId: user.id, permission: 'author' } },
       },

@@ -18,6 +18,8 @@ import { useAlertDialog } from '@/hooks/use-alert-dialog'
 import { useIsFreeTeacher } from '@/hooks/use-billing'
 import { useUiLocale } from '@/lib/i18n/client'
 import { buildPluginSrcdoc } from '@/lib/plugin-sdk'
+import { PLUGIN_READ_FILE_EXTENSIONS, readPluginFile } from '@/lib/plugin-read-file'
+import { createSkriptFiles, type SkriptFilesData } from '@/lib/skript-files'
 import { generateSlug } from '@/lib/markdown'
 import { extractPluginHtml } from '@/lib/ai/plugin-prompt'
 import { expandTemplates, findTemplateRefs } from '@/lib/plugin-templates'
@@ -25,7 +27,7 @@ import { PluginTemplatesDialog, TemplateAddForm } from '@/components/dashboard/p
 import { PluginThumbnailField } from '@/components/dashboard/plugin-thumbnail'
 import {
   AlertTriangle, ArrowLeft, Check, ChevronLeft, ChevronRight, Code2, Copy, Eye, GitFork, History,
-  Loader2, Lock, Map as MapIcon, RotateCcw, Save, Send, Sparkles, Square, Undo2, Wand2,
+  FileText, Loader2, Lock, Map as MapIcon, RotateCcw, Save, Send, Sparkles, Square, Undo2, Wand2,
 } from 'lucide-react'
 
 export interface PluginData {
@@ -163,6 +165,24 @@ export function PluginEditor({ userId, ownerSlug, plugin, returnTo }: {
       .catch(() => {})
   }, [missingRefs])
   const expandedPreview = useMemo(() => expandTemplates(previewHtml, templateSvgs), [previewHtml, templateSvgs])
+  // Test files for plugin.readFile in the preview: picked locally, kept in
+  // memory (File objects, read by a local fetch stand-in), never uploaded.
+  // On a page, readFile reads the skript's files.
+  const [testFiles, setTestFiles] = useState<{ data: SkriptFilesData; byUrl: Record<string, File>; names: string[]; run: number } | null>(null)
+  const testFilesRef = useRef(testFiles)
+  testFilesRef.current = testFiles
+  const pickTestFiles = (list: FileList | null) => {
+    if (!list || list.length === 0) return
+    const picked = Array.from(list)
+    const byUrl = Object.fromEntries(picked.map((f, i) => [`test-file:${i}`, f]))
+    setTestFiles({
+      data: createSkriptFiles(picked.map((f, i) => ({ id: `test-${i}`, name: f.name, url: `test-file:${i}`, updatedAt: new Date(f.lastModified) }))),
+      byUrl,
+      names: picked.map((f) => f.name),
+      // New iframe key: the plugin starts again and reads the new files.
+      run: Date.now(),
+    })
+  }
   const srcdoc = useMemo(() => buildPluginSrcdoc(expandedPreview, resolvedTheme), [expandedPreview, resolvedTheme])
   const themeRef = useRef(resolvedTheme)
   themeRef.current = resolvedTheme
@@ -185,6 +205,16 @@ export function PluginEditor({ userId, ownerSlug, plugin, returnTo }: {
         reply({ type: 'host:init', config: {}, data: null, theme: themeRef.current || 'light' })
       } else if (msg.type === 'plugin:getData') {
         reply({ type: 'host:data', requestId: msg.requestId, data: null })
+      } else if (msg.type === 'plugin:readFile') {
+        const requestId = msg.requestId
+        const test = testFilesRef.current
+        if (!test) {
+          reply({ type: 'host:data', requestId, data: { error: 'readFile: no test file in the preview. Use "Test files" above the preview; on a page, readFile reads the files of the skript.' } })
+        } else {
+          // cacheBustedUrl appended ?v=…; the File is looked up without it.
+          const localFetch = (async (url: string) => new Response(test.byUrl[url.split('?')[0]])) as unknown as typeof fetch
+          void readPluginFile(test.data, (msg as { name?: unknown }).name, localFetch).then((data) => reply({ type: 'host:data', requestId, data }))
+        }
       } else if (msg.type === 'plugin:error') {
         setPreviewError((prev) => prev ?? { message: msg.message || 'Script error', line: msg.line || 0 })
       }
@@ -830,9 +860,29 @@ export function PluginEditor({ userId, ownerSlug, plugin, returnTo }: {
             className="flex min-h-[240px] min-w-0 flex-col md:min-h-0"
             style={collapsed === 'none' ? { flexBasis: `${split}%`, flexGrow: 0, flexShrink: 0 } : { flex: 1 }}
           >
-            <PaneHeader icon={<Eye className="h-3.5 w-3.5" />} label="Preview" />
+            <PaneHeader
+              icon={<Eye className="h-3.5 w-3.5" />}
+              label="Preview"
+              action={
+                <label
+                  className="ml-auto flex cursor-pointer items-center gap-1 font-normal hover:text-foreground"
+                  title={`Files plugin.readFile(name) reads in this preview (${PLUGIN_READ_FILE_EXTENSIONS.join(', ')}). Not uploaded. On a page, upload the file to the skript instead.`}
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  <span className="max-w-[16rem] truncate">{testFiles ? testFiles.names.join(', ') : 'Test files'}</span>
+                  <input
+                    type="file"
+                    multiple
+                    accept={PLUGIN_READ_FILE_EXTENSIONS.join(',')}
+                    className="sr-only"
+                    data-testid="plugin-test-files"
+                    onChange={(e) => { pickTestFiles(e.target.files); e.target.value = '' }}
+                  />
+                </label>
+              }
+            />
             <div className="flex-1 overflow-hidden rounded-md border bg-background">
-              {mounted && missingRefs.length === 0 && <iframe ref={iframeRef} sandbox="allow-scripts allow-same-origin" srcDoc={srcdoc} className="h-full w-full border-0" style={dragging ? { pointerEvents: 'none' } : undefined} title="Plugin preview" />}
+              {mounted && missingRefs.length === 0 && <iframe key={testFiles?.run ?? 0} ref={iframeRef} sandbox="allow-scripts allow-same-origin" srcDoc={srcdoc} className="h-full w-full border-0" style={dragging ? { pointerEvents: 'none' } : undefined} title="Plugin preview" />}
             </div>
           </section>
         ) : (
@@ -887,11 +937,12 @@ export function PluginEditor({ userId, ownerSlug, plugin, returnTo }: {
   )
 }
 
-function PaneHeader({ icon, label, hint }: { icon: React.ReactNode; label: string; hint?: string }) {
+function PaneHeader({ icon, label, hint, action }: { icon: React.ReactNode; label: string; hint?: string; action?: React.ReactNode }) {
   return (
     <div className="flex items-center gap-1.5 px-1 pb-1 text-xs font-medium text-muted-foreground">
       {icon} {label}
       {hint && <span className="truncate font-normal">· {hint}</span>}
+      {action}
     </div>
   )
 }

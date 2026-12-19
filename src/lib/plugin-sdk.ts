@@ -15,6 +15,9 @@
  *   await plugin.setShared(value)          // site owner only: one state for the whole class
  *   plugin.capturePointer(true)            // drawing surface: pen strokes over the plugin go to it, not to the page annotations
  *   plugin.onResultsChanged(({ shared }) => { ... }) // someone published (shared: false) or the shared state changed
+ *   await plugin.readFile('data.json')     // a file of this page's skript, read by the host (fetch is blocked):
+ *     // → { name, text, contentType, updatedAt } or { error }. Text only (.json .csv .tsv .txt .js), max 5 MB.
+ *     // See plugin-read-file.ts. Standalone /embed (no skript) always returns { error }.
  */
 export const PLUGIN_SDK_SOURCE = `
 (function() {
@@ -176,6 +179,10 @@ export const PLUGIN_SDK_SOURCE = `
 
         getResults: function(options) {
           return request('plugin:getResults', { options: options || {} });
+        },
+
+        readFile: function(name) {
+          return request('plugin:readFile', { name: name });
         },
 
         resize: function(height) {
@@ -517,6 +524,9 @@ export const PLUGIN_STANDALONE_SDK_SOURCE = `
           try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch (e) { /* quota / private mode */ }
         },
         resize: function() { /* no-op: we are the page */ },
+        readFile: function(name) {
+          return Promise.resolve({ error: 'readFile: not available in the standalone embed (no skript). Embed the plugin on a skript page to read "' + name + '".' });
+        },
         requestFullscreen: function() {
           var el = document.documentElement;
           if (el.requestFullscreen) el.requestFullscreen().catch(function(){});

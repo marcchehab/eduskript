@@ -112,3 +112,29 @@ describe('PluginContainer keeps its section anchor in every state', () => {
     expect(screen.queryByText('This interactive element is not available right now.')).toBeNull()
   })
 })
+
+describe('PluginContainer plugin:readFile', () => {
+  it('answers with the skript file text under the request id; only skript files', async () => {
+    const { createSkriptFiles } = await import('@/lib/skript-files')
+    const files = createSkriptFiles([{ id: 'f1', name: 'data.json', url: 'https://s3.example/h.json' }])
+    const fetchMock = vi.fn(async (url: string) => url.startsWith('/api/plugins/')
+      ? { ok: true, json: async () => ({ plugin: { entryHtml: '<p>hi</p>', manifest: {} } }) }
+      : new Response('{"n":42}'))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<PluginContainer src="teacher/data" data-section-id={SID} files={files} />)
+    await flush()
+    const iframe = wrapper()!.querySelector('iframe') as HTMLIFrameElement
+    const post = vi.spyOn(iframe.contentWindow!, 'postMessage')
+    const ask = async (requestId: number, name: string) => {
+      await act(async () => {
+        window.dispatchEvent(new MessageEvent('message', { data: { type: 'plugin:readFile', requestId, name }, source: iframe.contentWindow }))
+        await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve()
+      })
+    }
+    await ask(7, 'data.json')
+    await ask(8, 'https://evil.example/x.json')
+    expect(post).toHaveBeenCalledWith({ type: 'host:data', requestId: 7, data: { name: 'data.json', text: '{"n":42}', contentType: 'application/json', updatedAt: null } }, '*')
+    expect(post).toHaveBeenCalledWith({ type: 'host:data', requestId: 8, data: { error: expect.stringMatching(/is a URL/) } }, '*')
+    expect(fetchMock).not.toHaveBeenCalledWith('https://evil.example/x.json')
+  })
+})

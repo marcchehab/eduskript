@@ -44,6 +44,7 @@ import { PageBanner } from '@/components/markdown/page-banner'
 import { PageEffect } from '@/components/markdown/page-effect-lazy'
 import { HelpVideoLink } from '@/components/help-video/help-video-link'
 import { PluginContainer } from '@/components/markdown/plugin-container'
+import { pluginReadableFiles } from './plugin-read-file'
 import { Leaderboard } from '@/components/markdown/leaderboard'
 import { ShareListOptions } from '@/components/markdown/share-list-options'
 import { HiddenSolutionMarker, Solution } from '@/components/markdown/solution'
@@ -341,6 +342,10 @@ export function createMarkdownComponents(
   options?: CreateMarkdownComponentsOptions
 ): Record<string, ComponentType<any>> {
   const { pageId, ownerPageSlug, skriptId, onImageWidthChange, organizationSlug, onExcalidrawEdit, onSpacerChange, onMuxVideoChange, onYoutubeStartTimeChange, onYoutubeLayoutChange, onTagAttributeChange, onMoleculeChange, aiFeedbackSolution, onSourceRewrite, getSource, optimizeImages, isExam, pageNav, karaClues, lockPageIds, pageLanguage, tikzRender } = options ?? {}
+
+  // Text files for plugin.readFile, built on first <plugin> (plugin-read-file.ts).
+  let pluginFiles: SkriptFilesData | undefined
+  const getPluginFiles = () => (pluginFiles ??= pluginReadableFiles(files))
 
   // Shared by <assess> and its alias <ai-feedback>.
   const renderAssess = (props: Record<string, unknown>, ai: boolean) => {
@@ -1700,6 +1705,7 @@ export function createMarkdownComponents(
           id={props.id as string}
           height={props.height as string}
           pageId={pageId}
+          files={getPluginFiles()}
           {...configProps}
         />
         </PrintFallback>

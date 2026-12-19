@@ -12,6 +12,8 @@ import { ShareListOptions } from './share-list-options'
 import { PLUGIN_SHARE_UPDATED, reportScore, type ShareEntry, type ShareResults } from '@/lib/plugin-share'
 import { useRealtimeEvents } from '@/hooks/use-realtime-events'
 import { PLUGIN_POINTER_ATTR } from '@/lib/plugin-pointer-forward'
+import { readPluginFile } from '@/lib/plugin-read-file'
+import type { SkriptFilesData } from '@/lib/skript-files'
 
 interface PluginContainerProps {
   /** Plugin reference: "ownerPageSlug/pluginSlug" */
@@ -31,6 +33,9 @@ interface PluginContainerProps {
   /** Max points: makes the embedding gradable; `publish({ score })` is kept
    *  for grading (plugin-score.tsx). Also passed on to the plugin as config. */
   points?: string | number
+  /** Files of the page's skript, for plugin.readFile (plugin-read-file.ts).
+   *  Absent → readFile answers with an error. Not passed on as config. */
+  files?: SkriptFilesData | null
   /** All other attributes become plugin config */
   [key: string]: unknown
 }
@@ -45,6 +50,8 @@ interface PluginMessage {
   payload?: unknown
   value?: unknown
   options?: { value?: string; limit?: number; classId?: string; payload?: boolean }
+  /** readFile: file name in the skript */
+  name?: unknown
 }
 
 const MAX_DATA_SIZE = 1_000_000 // 1MB
@@ -64,9 +71,13 @@ export function PluginContainer({
   share,
   keep,
   onShareChange,
+  files,
   ...configProps
 }: PluginContainerProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null)
+  // Ref, not an effect dep: the files object is rebuilt on every render.
+  const filesRef = useRef(files)
+  useEffect(() => { filesRef.current = files }, [files])
   const lastSetDataTime = useRef(0)
   const readyReceived = useRef(false)
 
@@ -271,6 +282,14 @@ export function PluginContainer({
             requestId: msg.requestId,
             data: userData,
           })
+          break
+        }
+
+        case 'plugin:readFile': {
+          const requestId = msg.requestId
+          void readPluginFile(filesRef.current, msg.name).then((data) =>
+            sendToPlugin({ type: 'host:data', requestId, data }),
+          )
           break
         }
 

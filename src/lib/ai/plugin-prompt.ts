@@ -48,6 +48,15 @@ if (typeof window.eduskript !== 'undefined') {
   plugin.setShared({ round: 2 });
   plugin.onResultsChanged(function(info) { /* info.shared: the state changed; call getResults */ });
 
+  // Read a data file the teacher uploaded to the skript of the page (the host reads it;
+  // fetch is blocked). Text only: .json .csv .tsv .txt .js, max 5 MB. Data updates then
+  // need a new upload only, no plugin update. Always handle r.error (file missing,
+  // plugin editor preview without a test file, standalone /embed page).
+  plugin.readFile('data.json').then(function(r) {
+    if (r.error) { /* show r.error */ return; }
+    var data = JSON.parse(r.text); // r.name, r.contentType, r.updatedAt (ISO string or null)
+  });
+
   // React to theme changes
   plugin.onThemeChange(function(theme) { /* "light" or "dark" */ });
 
@@ -65,7 +74,8 @@ if (typeof window.eduskript !== 'undefined') {
 - Use inline <style> and <script> tags
 - Default to fully self-contained: no CDN libraries unless the task genuinely needs one.
   If you must, you CAN use cdn.jsdelivr.net, unpkg.com, cdnjs.cloudflare.com — but prefer inlining.
-- You CANNOT use fetch(), XMLHttpRequest, or WebSocket (blocked by CSP)
+- You CANNOT use fetch(), XMLHttpRequest, or WebSocket (blocked by CSP). For data files use plugin.readFile(name)
+- Large datasets (more than a few KB): don't inline them. Read them with plugin.readFile('name.json') and tell the teacher to upload that file to the skript where the plugin is embedded
 - Theme with CSS, not just the JS callback: the host sets a data-theme="dark" /
   data-theme="light" attribute on <html>, so style with
   :root[data-theme="dark"] { ... } (and fall back to prefers-color-scheme for
