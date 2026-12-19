@@ -192,7 +192,9 @@ export function PluginsDashboard({ userId }: PluginsDashboardProps) {
           )}
         </div>
       ) : (
-        <div className="grid gap-3">
+        // grid-cols-1 = minmax(0, 1fr): an implicit `auto` column grows to the
+        // rows' max-content (truncated description, /embed link), widening the page.
+        <div className="grid grid-cols-1 gap-3">
           {filteredPlugins.map((plugin) => {
             const isOwner = plugin.author.id === userId
             const authorLabel = plugin.author.pageName || plugin.author.name || plugin.author.pageSlug || 'Unknown'
